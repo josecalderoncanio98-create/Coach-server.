@@ -1,0 +1,2103 @@
+<!DOCTYPE html>
+<html lang="es-CL" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Coach server Pro</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        obsidian: '#09090b',
+                        deep: '#111114',
+                        card: '#18181b',
+                        borderSubtle: '#27272a',
+                        amberGold: '#f59e0b',
+                        emeraldMetric: '#10b981',
+                        purpleAccent: '#a855f7',
+                        crimsonAlert: '#ef4444',
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- html2pdf.js para descarga directa de PDF (con respaldo a window.print()) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+    <!-- pdf.js para leer y analizar exámenes médicos en PDF en el navegador -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+    <!-- Chart.js para gráficos de RFD y fatiga -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+    <style>
+        * { -webkit-tap-highlight-color: transparent; }
+        body {
+            background-color: #09090b;
+            color: #f4f4f5;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+        @media print {
+            body { background: #ffffff !important; color: #000000 !important; }
+            .no-print { display: none !important; }
+            #exportModalContent {
+                position: static !important;
+                background: #fff !important;
+                color: #000 !important;
+                box-shadow: none !important;
+                border: none !important;
+                max-height: none !important;
+                width: 100% !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-obsidian text-zinc-100 min-h-screen flex flex-col">
+
+    <!-- PANTALLA DE INICIO DE SESIÓN -->
+    <div id="loginScreen" class="fixed inset-0 z-[90] bg-obsidian flex items-center justify-center p-4 no-print">
+        <div class="w-full max-w-sm bg-deep border border-borderSubtle rounded-3xl p-6 shadow-2xl animate-fade-in">
+            <div class="flex flex-col items-center text-center mb-6">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 via-amber-600 to-purple-600 flex items-center justify-center shadow-lg shadow-amber-500/20 mb-3">
+                    <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                </div>
+                <h1 class="text-xl font-extrabold tracking-tight text-white">
+                    Coach <span class="text-amberGold">server</span> <span class="text-sm font-bold text-purpleAccent">Pro</span>
+                </h1>
+                <p class="text-xs text-zinc-400 mt-1">Ingresa con tu RUT y clave de coach</p>
+            </div>
+
+            <form id="loginForm" onsubmit="handleLogin(event); return false;" class="flex flex-col gap-3 text-xs">
+                <div>
+                    <label class="block text-zinc-300 font-semibold mb-1">RUT (sin puntos ni guión)</label>
+                    <input id="loginRut" type="text" required placeholder="Ej: 201292808" autocomplete="username" class="w-full bg-card border border-borderSubtle rounded-xl px-3.5 py-3 text-white outline-none focus:border-amberGold">
+                </div>
+                <div>
+                    <label class="block text-zinc-300 font-semibold mb-1">Clave</label>
+                    <input id="loginPass" type="password" required placeholder="••••••••" autocomplete="current-password" class="w-full bg-card border border-borderSubtle rounded-xl px-3.5 py-3 text-white outline-none focus:border-amberGold">
+                </div>
+                <p id="loginError" class="hidden text-[11px] text-red-400 font-semibold text-center"></p>
+                <button type="button" onclick="handleLogin(event)" class="w-full bg-amberGold hover:bg-amber-400 active:scale-[0.99] text-obsidian font-extrabold text-sm py-3 rounded-xl shadow-lg shadow-amber-500/15 mt-1 transition">
+                    Ingresar
+                </button>
+            </form>
+            <p class="text-[10px] text-zinc-500 text-center mt-4">Tus alumnos, rutinas, planes y exámenes quedan siempre guardados aunque cierres sesión.</p>
+        </div>
+    </div>
+
+    <!-- MODAL: MENSAJE DIARIO DE BIENVENIDA -->
+    <div id="welcomeModal" class="hidden fixed inset-0 z-[95] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="w-full max-w-md bg-gradient-to-br from-deep to-card border border-amber-500/30 rounded-3xl p-6 text-center shadow-2xl animate-fade-in">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amberGold mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/>
+                </svg>
+            </div>
+            <h2 id="welcomeCoachTitle" class="text-lg font-extrabold text-white mb-2">Hola Profe, entrenemos.</h2>
+            <p id="welcomeDailyQuote" class="text-sm text-zinc-200 leading-relaxed mb-5"></p>
+            <button onclick="closeWelcomeModal()" class="w-full bg-amberGold hover:bg-amber-400 text-obsidian font-extrabold text-xs py-3 rounded-xl transition">
+                ¡Vamos a entrenar!
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL: EXÁMENES MÉDICOS EN PDF -->
+    <div id="examsModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
+        <div class="bg-deep border border-borderSubtle w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-borderSubtle">
+                <div>
+                    <h2 class="text-base font-extrabold text-white">Exámenes Médicos (PDF)</h2>
+                    <p id="examsStudentSubtitle" class="text-[11px] text-amberGold font-semibold">Alumno</p>
+                </div>
+                <button onclick="closeExamsModal()" class="text-zinc-400 hover:text-white p-1">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="overflow-y-auto px-5 py-4 flex flex-col gap-3 text-xs">
+                <div class="bg-card border border-dashed border-amber-500/40 rounded-2xl p-4 text-center">
+                    <p class="font-bold text-white mb-1">Cargar examen en PDF (Sangre o Imagenología)</p>
+                    <p class="text-[11px] text-zinc-400 mb-3">La app leerá el texto del PDF, detectará valores alterados y generará sugerencias automáticas.</p>
+                    <div class="grid grid-cols-2 gap-2 mb-3 text-left">
+                        <div>
+                            <label class="block text-zinc-300 font-semibold mb-1">Tipo de examen</label>
+                            <select id="examTypeSelect" class="w-full bg-obsidian border border-borderSubtle rounded-xl px-2.5 py-2 text-white outline-none focus:border-amberGold">
+                                <option value="Sangre">Sangre / Laboratorio</option>
+                                <option value="Imagenología">Imagenología (RM, RX, Eco)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-zinc-300 font-semibold mb-1">Fecha</label>
+                            <input id="examDateInput" type="date" class="w-full bg-obsidian border border-borderSubtle rounded-xl px-2.5 py-2 text-white outline-none focus:border-amberGold">
+                        </div>
+                    </div>
+                    <label class="inline-flex items-center justify-center gap-2 w-full bg-amberGold hover:bg-amber-400 text-obsidian font-extrabold text-xs py-2.5 rounded-xl cursor-pointer transition">
+                        <span>Seleccionar PDF de Examen</span>
+                        <input id="examPdfInput" type="file" accept="application/pdf" onchange="handleExamPdfUpload(event)" class="hidden">
+                    </label>
+                    <p id="examUploadStatus" class="hidden text-[11px] text-emeraldMetric font-semibold mt-2"></p>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-white">Historial de Exámenes</span>
+                    <span id="examsCountLabel" class="text-[11px] text-zinc-400">0 exámenes</span>
+                </div>
+                <div id="examsHistoryList" class="flex flex-col gap-2.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR DE TOASTS -->
+    <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-md pointer-events-none flex flex-col gap-2 no-print"></div>
+
+    <!-- HEADER PRINCIPAL -->
+    <header class="sticky top-0 z-30 bg-obsidian/90 backdrop-blur-md border-b border-borderSubtle px-4 py-3 no-print">
+        <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+            <div class="min-w-0">
+                <h1 class="text-base font-extrabold tracking-tight text-white">Coach <span class="text-amberGold">server</span> <span class="text-xs font-bold text-purpleAccent">Pro</span></h1>
+                <p id="coachGreetingBanner" class="text-[11px] text-emeraldMetric font-semibold truncate">Hola Profe, entrenemos.</p>
+                <p id="activeStudentSubtitle" class="text-[10px] text-zinc-400 truncate">Sin alumno seleccionado</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="openStudentModal()" class="bg-amberGold hover:bg-amber-400 text-obsidian font-extrabold text-xs px-3 py-2 rounded-xl transition">+ Nuevo</button>
+                <button onclick="logoutCoach()" class="bg-card border border-borderSubtle text-zinc-300 hover:text-white font-semibold text-[11px] px-2.5 py-2 rounded-xl transition">Salir</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- BARRA FIJA DE MACROS (SOLO EN NUTRICIÓN) -->
+    <div id="stickyMacroBar" class="hidden sticky top-[68px] z-20 bg-deep/95 backdrop-blur-md border-b border-borderSubtle px-3 py-2.5 shadow-lg no-print">
+        <div class="max-w-3xl mx-auto">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="stickyName" class="text-xs font-bold text-white truncate">Alumno</span>
+                    <span id="stickyGoalBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-800 text-amberGold">Objetivo</span>
+                </div>
+                <button onclick="downloadSectionPDF('nutrition')" class="text-[10px] font-bold bg-emerald-500/15 text-emeraldMetric border border-emerald-500/30 px-2.5 py-1 rounded-lg">PDF Nutrición</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center text-[11px] mb-1.5">
+                <div class="bg-card rounded-xl py-1 px-2 border border-borderSubtle"><span class="block text-[9px] text-zinc-400">META</span><strong id="sumTargetKcal" class="text-white">0 kcal</strong></div>
+                <div class="bg-card rounded-xl py-1 px-2 border border-borderSubtle"><span class="block text-[9px] text-zinc-400">CONSUMIDO</span><strong id="sumConsumedKcal" class="text-amberGold">0 kcal</strong></div>
+                <div class="bg-card rounded-xl py-1 px-2 border border-emerald-500/30"><span class="block text-[9px] text-zinc-400">RESTANTE</span><strong id="sumRemainingKcal" class="text-emeraldMetric">0 kcal</strong></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[10px]">
+                <div><div class="flex justify-between mb-0.5"><span>P</span><span id="sumProtText">0/0g</span></div><div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden"><div id="sumProtBar" class="h-full bg-crimsonAlert rounded-full" style="width:0%"></div></div></div>
+                <div><div class="flex justify-between mb-0.5"><span>C</span><span id="sumCarbText">0/0g</span></div><div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden"><div id="sumCarbBar" class="h-full bg-emeraldMetric rounded-full" style="width:0%"></div></div></div>
+                <div><div class="flex justify-between mb-0.5"><span>G</span><span id="sumFatText">0/0g</span></div><div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden"><div id="sumFatBar" class="h-full bg-amberGold rounded-full" style="width:0%"></div></div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-1 w-full max-w-3xl mx-auto px-3 sm:px-4 pt-4 pb-24 no-print">
+
+        <!-- VISTA 1: INICIO (DASHBOARD) -->
+        <section id="view-dashboard" class="animate-fade-in">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
+                <div class="bg-card border border-borderSubtle rounded-2xl p-3"><div class="text-[10px] text-zinc-400 uppercase font-semibold">Alumnos</div><div id="dashStudentsCount" class="text-xl font-extrabold text-white mt-0.5">0</div></div>
+                <div class="bg-card border border-borderSubtle rounded-2xl p-3"><div class="text-[10px] text-zinc-400 uppercase font-semibold">Pagado (CLP)</div><div id="dashPaymentsCLP" class="text-lg font-extrabold text-emeraldMetric mt-0.5">$0</div></div>
+                <div class="bg-card border border-borderSubtle rounded-2xl p-3"><div class="text-[10px] text-zinc-400 uppercase font-semibold">Con Rutina</div><div id="dashRoutinesCount" class="text-xl font-extrabold text-purpleAccent mt-0.5">0</div></div>
+                <div class="bg-card border border-borderSubtle rounded-2xl p-3"><div class="text-[10px] text-zinc-400 uppercase font-semibold">Alerta Fatiga</div><div id="dashFatigueAlerts" class="text-xl font-extrabold text-crimsonAlert mt-0.5">0</div></div>
+            </div>
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-extrabold text-white">Tus Alumnos Activos</h2>
+                <button onclick="switchTab('students')" class="text-xs font-semibold text-amberGold hover:underline">Ver todos</button>
+            </div>
+            <div id="dashStudentsList" class="flex flex-col gap-2.5"></div>
+        </section>
+
+        <!-- VISTA 2: ALUMNOS -->
+        <section id="view-students" class="hidden animate-fade-in">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base font-extrabold text-white">Gestión de Alumnos</h2>
+                <button onclick="openStudentModal()" class="bg-amberGold text-obsidian font-bold text-xs px-3 py-1.5 rounded-xl">+ Añadir Alumno</button>
+            </div>
+            <div id="studentsList" class="flex flex-col gap-3"></div>
+        </section>
+
+        <!-- VISTA 3: RUTINA, FATIGA, RFD Y BIBLIOTECA -->
+        <section id="view-routine" class="hidden animate-fade-in">
+            <div id="routineNoStudent" class="text-center py-10 bg-card border border-dashed border-borderSubtle rounded-2xl">
+                <p class="text-xs text-zinc-400 mb-3">Selecciona o crea un alumno para armar su rutina y RFD.</p>
+                <button onclick="switchTab('students')" class="bg-amberGold text-obsidian text-xs font-bold px-4 py-2 rounded-xl">Ir a Alumnos</button>
+            </div>
+            <div id="routineContent" class="hidden flex-col gap-4">
+                <!-- Volumen Semanal / Mensual + PDF -->
+                <div class="bg-card border border-borderSubtle rounded-2xl p-4">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h2 class="text-sm font-extrabold text-white">Rutina · <span id="fatigueStudentName" class="text-amberGold">Alumno</span></h2>
+                            <p id="activeDayVolumeDisplay" class="text-[11px] text-zinc-400">Lunes: 0 kg</p>
+                        </div>
+                        <div class="flex gap-1.5 flex-wrap justify-end">
+                            <button onclick="openExamsModal()" class="text-[10px] font-bold bg-amber-500/15 text-amberGold border border-amber-500/30 px-2.5 py-1.5 rounded-lg">Exámenes PDF</button>
+                            <button onclick="downloadSectionPDF('training')" class="text-[10px] font-bold bg-purpleAccent/20 text-purple-200 border border-purple-500/30 px-2.5 py-1.5 rounded-lg">PDF Entreno</button>
+                            <button onclick="openExportModal()" class="text-[10px] font-bold bg-zinc-800 text-zinc-200 px-2.5 py-1.5 rounded-lg">PDF Completo</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-center mb-3">
+                        <div class="bg-obsidian border border-borderSubtle rounded-xl p-2.5"><div class="text-[10px] text-zinc-400 uppercase">Volumen Semanal</div><div id="weeklyVolumeDisplay" class="text-base font-extrabold text-amberGold">0 kg</div><div id="weeklySetsDisplay" class="text-[10px] text-zinc-500">0 series</div></div>
+                        <div class="bg-obsidian border border-borderSubtle rounded-xl p-2.5"><div class="text-[10px] text-zinc-400 uppercase">Volumen Mensual (×4)</div><div id="monthlyVolumeDisplay" class="text-base font-extrabold text-purpleAccent">0 kg</div><div class="text-[10px] text-zinc-500">Proyección 4 semanas</div></div>
+                    </div>
+                    <div id="routineDayTabs" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 mb-3"></div>
+                    <div id="activeDayExercisesList" class="flex flex-col gap-2.5 mb-3"></div>
+                    <div class="flex gap-2">
+                        <input id="customExerciseInput" type="text" placeholder="Añadir ejercicio personalizado a este día..." class="flex-1 bg-obsidian border border-borderSubtle rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amberGold">
+                        <button onclick="addCustomExercise()" class="bg-amberGold text-obsidian font-extrabold text-xs px-3 py-2 rounded-xl shrink-0">+ <span id="customExDayLabel">Lunes</span></button>
+                    </div>
+                </div>
+
+                <!-- Biblioteca estilo Harbiz -->
+                <div class="bg-card border border-borderSubtle rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-xs font-extrabold text-white uppercase">Biblioteca de Ejercicios</h3>
+                        <div class="flex gap-1">
+                            <button onclick="setExEnvFilter('Todos')" data-env="Todos" class="ex-env-btn text-[10px] font-bold px-2 py-1 rounded-lg bg-amberGold text-obsidian">Todos</button>
+                            <button onclick="setExEnvFilter('Gimnasio')" data-env="Gimnasio" class="ex-env-btn text-[10px] font-semibold px-2 py-1 rounded-lg bg-obsidian text-zinc-300 border border-borderSubtle">Gym</button>
+                            <button onclick="setExEnvFilter('Casa')" data-env="Casa" class="ex-env-btn text-[10px] font-semibold px-2 py-1 rounded-lg bg-obsidian text-zinc-300 border border-borderSubtle">Casa</button>
+                            <button onclick="setExEnvFilter('Peso corporal')" data-env="Peso corporal" class="ex-env-btn text-[10px] font-semibold px-2 py-1 rounded-lg bg-obsidian text-zinc-300 border border-borderSubtle">Corp.</button>
+                        </div>
+                    </div>
+                    <input id="exerciseSearchInput" type="text" oninput="renderExerciseLibrary()" placeholder="Buscar ejercicio o grupo muscular..." class="w-full bg-obsidian border border-borderSubtle rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-purpleAccent mb-2">
+                    <div id="exMuscleFilterPills" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-2"></div>
+                    <div id="exerciseLibraryList" class="flex flex-col gap-2 max-h-64 overflow-y-auto"></div>
+                </div>
+
+                <!-- Gestión de Fatiga -->
+                <div class="bg-card border border-borderSubtle rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-xs font-extrabold text-white uppercase">Gestión de Fatiga</h3>
+                        <span id="fatigueOverallBadge" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emeraldMetric">Óptimo</span>
+                    </div>
+                    <div id="fatigueRecommendation" class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-2.5 text-[11px] text-emerald-200 mb-3"></div>
+                    <div class="mb-2.5 text-xs"><div class="flex justify-between mb-1"><span>Fatiga Central (SNC)</span><span id="centralFatigueLabel" class="font-extrabold">3/10</span></div><input id="centralFatigueSlider" type="range" min="1" max="10" value="3" oninput="updateFatigueUI()" class="w-full accent-purple-500"><div class="h-1.5 bg-zinc-800 rounded-full mt-1 overflow-hidden"><div id="centralFatigueBar" class="h-full bg-emeraldMetric rounded-full" style="width:30%"></div></div></div>
+                    <div class="mb-2.5 text-xs"><div class="flex justify-between mb-1"><span>Fatiga Periférica (Muscular)</span><span id="peripheralFatigueLabel" class="font-extrabold">3/10</span></div><input id="peripheralFatigueSlider" type="range" min="1" max="10" value="3" oninput="updateFatigueUI()" class="w-full accent-amber-500"><div class="h-1.5 bg-zinc-800 rounded-full mt-1 overflow-hidden"><div id="peripheralFatigueBar" class="h-full bg-emeraldMetric rounded-full" style="width:30%"></div></div></div>
+                    <input id="fatigueNotesInput" type="text" placeholder="Notas de recuperación..." class="w-full bg-obsidian border border-borderSubtle rounded-xl px-3 py-2 text-xs text-white mb-2 outline-none">
+                    <button onclick="saveFatigueData()" class="w-full bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs py-2.5 rounded-xl">Guardar Fatiga</button>
+                </div>
+
+                <!-- Módulo RFD + Gráfico -->
+                <div class="bg-card border border-borderSubtle rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <h3 class="text-xs font-extrabold text-white uppercase">Módulo RFD y Disponibilidad</h3>
+                            <span id="rfdCountLabel" class="text-[10px] text-zinc-400">0 registros</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span id="rfdReadinessBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emeraldMetric">Índice: 75%</span>
+                            <button onclick="downloadSectionPDF('rfd')" class="text-[10px] font-bold bg-purpleAccent/20 text-purple-200 border border-purple-500/30 px-2 py-1 rounded-lg">PDF RFD</button>
+                        </div>
+                    </div>
+                    <input type="hidden" id="rfdEditId">
+                    <div class="grid grid-cols-2 gap-2 text-xs mb-2">
+                        <input id="rfdDateInput" type="date" class="bg-obsidian border border-borderSubtle rounded-xl px-2.5 py-2 text-white">
+                        <input id="rfdSessionInput" type="text" placeholder="Sesión" class="bg-obsidian border border-borderSubtle rounded-xl px-2.5 py-2 text-white">
+                    </div>
+                    <div class="grid grid-cols-1 gap-2 text-xs mb-2">
+                        <div><div class="flex justify-between"><span>RPE</span><span id="rfdRpeLabel">6/10</span></div><input id="rfdRpeSlider" type="range" min="1" max="10" value="6" oninput="updateRfdPreview()" class="w-full accent-amber-500"></div>
+                        <div><div class="flex justify-between"><span>Fatiga Central</span><span id="rfdCentralLabel">5/10</span></div><input id="rfdCentralSlider" type="range" min="1" max="10" value="5" oninput="updateRfdPreview()" class="w-full accent-purple-500"></div>
+                        <div><div class="flex justify-between"><span>Fatiga Periférica</span><span id="rfdPeripheralLabel">5/10</span></div><input id="rfdPeripheralSlider" type="range" min="1" max="10" value="5" oninput="updateRfdPreview()" class="w-full accent-red-500"></div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div><div class="flex justify-between text-[10px]"><span>Energía</span><span id="rfdEnergyLabel">7</span></div><input id="rfdEnergySlider" type="range" min="1" max="10" value="7" oninput="updateRfdPreview()" class="w-full accent-emerald-500"></div>
+                            <div><div class="flex justify-between text-[10px]"><span>Sueño</span><span id="rfdSleepLabel">7</span></div><input id="rfdSleepSlider" type="range" min="1" max="10" value="7" oninput="updateRfdPreview()" class="w-full accent-emerald-500"></div>
+                            <div><div class="flex justify-between text-[10px]"><span>Estrés</span><span id="rfdStressLabel">4</span></div><input id="rfdStressSlider" type="range" min="1" max="10" value="4" oninput="updateRfdPreview()" class="w-full accent-red-400"></div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-xs mb-2">
+                        <input id="rfdScoreInput" type="text" placeholder="RFD (ej: 4200 N/s)" class="bg-obsidian border border-borderSubtle rounded-xl px-2.5 py-2 text-white">
+                        <input id="rfdNotesInput" type="text" placeholder="Notas del coach" class="bg-obsidian border border-borderSubtle rounded-xl px-2.5 py-2 text-white">
+                    </div>
+                    <div class="flex gap-2 mb-3">
+                        <button onclick="saveRfdRecord()" class="flex-1 bg-purpleAccent hover:bg-purple-500 text-white font-extrabold text-xs py-2.5 rounded-xl">Guardar RFD</button>
+                        <button id="rfdCancelEditBtn" onclick="resetRfdForm()" class="hidden px-3 bg-zinc-800 text-zinc-300 font-bold text-xs py-2.5 rounded-xl">Cancelar</button>
+                    </div>
+                    <div class="h-44 bg-obsidian border border-borderSubtle rounded-2xl p-2 mb-3"><canvas id="rfdChartCanvas"></canvas></div>
+                    <div id="rfdHistoryList" class="flex flex-col gap-2"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA 4: NUTRICIÓN -->
+        <section id="view-nutrition" class="hidden animate-fade-in">
+            <div id="nutritionNoStudent" class="text-center py-10 bg-card border border-dashed border-borderSubtle rounded-2xl">
+                <p class="text-xs text-zinc-400 mb-3">Selecciona o crea un alumno para armar su plan nutricional.</p>
+                <button onclick="switchTab('students')" class="bg-amberGold text-obsidian text-xs font-bold px-4 py-2 rounded-xl">Ir a Alumnos</button>
+            </div>
+            <div id="nutritionContent" class="hidden flex-col gap-4">
+                <div class="bg-card border border-borderSubtle rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <h2 class="text-sm font-extrabold text-white">Harris-Benedict Revisada</h2>
+                            <p id="nutriStudentMeta" class="text-[11px] text-amberGold font-semibold">Alumno</p>
+                        </div>
+                        <button onclick="editActiveStudent()" class="text-[11px] bg-zinc-800 text-zinc-200 px-3 py-1.5 rounded-lg font-semibold">Editar Ficha</button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                        <div class="bg-obsidian border border-borderSubtle rounded-xl p-2"><span class="block text-[10px] text-zinc-400">TMB</span><strong id="nutriTMB" class="text-white">0 kcal</strong></div>
+                        <div class="bg-obsidian border border-borderSubtle rounded-xl p-2"><span class="block text-[10px] text-zinc-400">GET</span><strong id="nutriGET" class="text-purpleAccent">0 kcal</strong></div>
+                        <div class="bg-obsidian border border-amber-500/30 rounded-xl p-2"><span class="block text-[10px] text-amberGold">META</span><strong id="nutriTarget" class="text-amberGold">0 kcal</strong></div>
+                    </div>
+                </div>
+                <div>
+                    <div id="mealTabsContainer" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 mb-2.5"></div>
+                    <div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-white">Alimentos en <span id="activeMealBadge" class="text-emeraldMetric">Desayuno</span></span></div>
+                    <div id="activeMealFoodsContainer" class="flex flex-col gap-2 mb-4"></div>
+                </div>
+                <div class="bg-card border border-borderSubtle rounded-2xl p-4">
+                    <h3 class="text-xs font-extrabold text-white uppercase mb-2">Catálogo Chile (Ferias y Supermercados)</h3>
+                    <input id="foodSearchInput" type="text" oninput="renderFoodsList()" placeholder="Buscar alimento o marca..." class="w-full bg-obsidian border border-borderSubtle rounded-xl px-3 py-2 text-xs text-white mb-2 outline-none focus:border-emeraldMetric">
+                    <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 mb-2">
+                        <button onclick="setFoodCategory('Todos')" data-cat="Todos" class="food-cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-amberGold text-obsidian shrink-0">Todos</button>
+                        <button onclick="setFoodCategory('Proteínas')" data-cat="Proteínas" class="food-cat-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian border border-borderSubtle text-zinc-300 shrink-0">Proteínas</button>
+                        <button onclick="setFoodCategory('Carbohidratos')" data-cat="Carbohidratos" class="food-cat-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian border border-borderSubtle text-zinc-300 shrink-0">Carbohidratos</button>
+                        <button onclick="setFoodCategory('Grasas')" data-cat="Grasas" class="food-cat-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian border border-borderSubtle text-zinc-300 shrink-0">Grasas</button>
+                    </div>
+                    <div id="storeFilterPills" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-2"></div>
+                    <div id="foodsListContainer" class="flex flex-col gap-2 max-h-80 overflow-y-auto"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA 5: PAGOS -->
+        <section id="view-payments" class="hidden animate-fade-in">
+            <div class="grid grid-cols-2 gap-2.5 mb-4">
+                <div class="bg-card border border-emerald-500/30 rounded-2xl p-3.5"><div class="text-[10px] text-zinc-400 uppercase font-semibold">Recaudado</div><div id="payTotalCollected" class="text-xl font-extrabold text-emeraldMetric">$0</div></div>
+                <div class="bg-card border border-amber-500/30 rounded-2xl p-3.5"><div class="text-[10px] text-zinc-400 uppercase font-semibold">Pendiente / Vencido</div><div id="payTotalPending" class="text-xl font-extrabold text-amberGold">$0</div></div>
+            </div>
+            <div id="paymentsList" class="flex flex-col gap-2.5"></div>
+        </section>
+    </main>
+
+    <!-- BARRA DE NAVEGACIÓN INFERIOR -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-deep/95 backdrop-blur-lg border-t border-borderSubtle px-2 no-print">
+        <div class="max-w-3xl mx-auto grid grid-cols-5 h-16">
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-amberGold"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6"/></svg><span class="text-[10px] font-bold">Inicio</span></button>
+            <button onclick="switchTab('students')" data-tab="students" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-zinc-400"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg><span class="text-[10px] font-bold">Alumnos</span></button>
+            <button onclick="switchTab('routine')" data-tab="routine" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-zinc-400"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg><span class="text-[10px] font-bold">Rutina</span></button>
+            <button onclick="switchTab('nutrition')" data-tab="nutrition" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-zinc-400"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg><span class="text-[10px] font-bold">Nutrición</span></button>
+            <button onclick="switchTab('payments')" data-tab="payments" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-zinc-400"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1"/></svg><span class="text-[10px] font-bold">Pagos</span></button>
+        </div>
+    </nav>
+
+    <!-- MODAL EXPORTAR PDF -->
+    <div id="exportModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+        <div id="exportModalContent" class="bg-deep border border-borderSubtle w-full max-w-2xl rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-borderSubtle no-print">
+                <h2 class="text-sm font-extrabold text-white">Vista Previa / Exportar PDF</h2>
+                <button onclick="closeExportModal()" class="text-zinc-400 hover:text-white p-1">✕</button>
+            </div>
+            <div id="exportBody" class="overflow-y-auto px-4 py-4 bg-white text-zinc-900"></div>
+            <div class="flex gap-2 px-5 py-3 border-t border-borderSubtle no-print">
+                <button onclick="copyExportText()" class="flex-1 bg-card border border-borderSubtle text-white font-bold text-xs py-2.5 rounded-xl">Copiar</button>
+                <button onclick="downloadSectionPDF('full')" class="flex-1 bg-amberGold text-obsidian font-extrabold text-xs py-2.5 rounded-xl">Descargar PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL ALUMNO -->
+    <div id="studentModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
+        <div class="bg-deep border border-borderSubtle w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-borderSubtle">
+                <h2 id="studentModalTitle" class="text-base font-extrabold text-white">Nuevo Alumno</h2>
+                <button onclick="closeStudentModal()" class="text-zinc-400 hover:text-white p-1">✕</button>
+            </div>
+            <form id="studentForm" onsubmit="saveStudent(event)" class="overflow-y-auto px-5 py-4 flex flex-col gap-3 text-xs">
+                <input type="hidden" id="editStudentId">
+                <div><label class="block text-zinc-300 font-semibold mb-1">Nombre completo *</label><input id="fName" type="text" required class="w-full bg-card border border-borderSubtle rounded-xl px-3.5 py-2.5 text-white outline-none focus:border-amberGold"></div>
+                <div class="grid grid-cols-3 gap-2">
+                    <div><label class="block text-zinc-300 font-semibold mb-1">Edad *</label><input id="fAge" type="number" required class="w-full bg-card border border-borderSubtle rounded-xl px-3 py-2.5 text-white"></div>
+                    <div><label class="block text-zinc-300 font-semibold mb-1">Estatura (cm) *</label><input id="fHeight" type="number" required class="w-full bg-card border border-borderSubtle rounded-xl px-3 py-2.5 text-white"></div>
+                    <div><label class="block text-zinc-300 font-semibold mb-1">Peso (kg) *</label><input id="fWeight" type="number" step="0.1" required class="w-full bg-card border border-borderSubtle rounded-xl px-3 py-2.5 text-white"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="block text-zinc-300 font-semibold mb-1">Sexo</label><select id="fSex" class="w-full bg-card border border-borderSubtle rounded-xl px-3 py-2.5 text-white"><option value="Hombre">Hombre</option><option value="Mujer">Mujer</option></select></div>
+                    <div><label class="block text-zinc-300 font-semibold mb-1">Objetivo</label><select id="fGoal" class="w-full bg-card border border-borderSubtle rounded-xl px-3 py-2.5 text-white"><option value="Déficit">Déficit</option><option value="Mantenimiento" selected>Mantenimiento</option><option value="Superávit">Superávit</option></select></div>
+                </div>
+                <div><label class="block text-zinc-300 font-semibold mb-1">Actividad física semanal</label><select id="fActivity" class="w-full bg-card border border-borderSubtle rounded-xl px-3 py-2.5 text-white"><option value="1.2">Sedentario</option><option value="1.375">Ligera (1-3 días)</option><option value="1.55" selected>Moderada (3-5 días)</option><option value="1.725">Fuerte (6-7 días)</option><option value="1.9">Muy fuerte</option></select></div>
+                <div><label class="block text-zinc-300 font-semibold mb-1">Trabajo / Estilo de vida</label><input id="fWork" type="text" placeholder="Ej: Oficina, de pie, físico" class="w-full bg-card border border-borderSubtle rounded-xl px-3.5 py-2.5 text-white"></div>
+                <div><label class="block text-zinc-300 font-semibold mb-1">Enfermedades metabólicas o relacionadas</label><input id="fConditions" type="text" placeholder="Ej: Resistencia a la insulina, Ninguna" class="w-full bg-card border border-borderSubtle rounded-xl px-3.5 py-2.5 text-white"></div>
+                <div><label class="block text-zinc-300 font-semibold mb-1">Alergias alimenticias (separadas por coma)</label><input id="fAllergies" type="text" placeholder="Ej: maní, lácteos, gluten, mariscos..." class="w-full bg-card border border-borderSubtle rounded-xl px-3.5 py-2.5 text-white outline-none focus:border-amberGold"></div>
+                <div class="grid grid-cols-2 gap-2 pt-1 border-t border-borderSubtle">
+                    <div><label class="block text-zinc-300 font-semibold mb-1">Mensualidad (CLP)</label><input id="fFee" type="number" step="1000" value="45000" class="w-full bg-card border border-borderSubtle rounded-xl px-3 py-2.5 text-white outline-none focus:border-amberGold"></div>
+                    <div><label class="block text-zinc-300 font-semibold mb-1">Estado pago</label><select id="fPayStatus" class="w-full bg-card border border-borderSubtle rounded-xl px-3 py-2.5 text-white outline-none focus:border-amberGold"><option value="Pendiente">Pendiente</option><option value="Pagado">Pagado</option><option value="Vencido">Vencido</option></select></div>
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="closeStudentModal()" class="flex-1 bg-card border border-borderSubtle text-zinc-300 font-semibold py-2.5 rounded-xl">Cancelar</button>
+                    <button type="submit" class="flex-1 bg-amberGold hover:bg-amber-400 text-obsidian font-extrabold py-2.5 rounded-xl">Guardar Alumno</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'coach_server_pro_v1';
+        const SESSION_KEY = 'coach_server_pro_session_v1';
+        const COACH_USERS = {
+            '201292808': { rut: '201292808', pass: 'jose12345678', name: 'Profe José Ignacio', greeting: 'Hola Profe José Ignacio, entrenemos.' },
+            '170737318': { rut: '170737318', pass: 'yanni12345678', name: 'Profe Yanni', greeting: 'Hola Profe Yanni, entrenemos.' }
+        };
+        const DAILY_MESSAGES = [
+            'Cada repetición que guías cambia una vida. Hoy tu presencia, tu conocimiento y tu energía son el motor de tus alumnos.',
+            'No solo planificas rutinas ni calorías: construyes disciplina, confianza y salud real. ¡Vamos con todo hoy!',
+            'Ser coach es acompañar procesos cuando otros dudan. Recuerda por qué empezaste: transformar personas con ciencia y corazón.',
+            'Un gran coach escucha, ajusta y motiva. Tu trabajo de hoy puede ser el punto de inflexión que un alumno estaba esperando.',
+            'La constancia que enseñas empieza en ti. Gracias por guiar con respeto, pasión y criterio profesional.'
+        ];
+
+        // Base de datos ampliada de alimentos de Chile (Ferias libres y Supermercados)
+        // weightState: 'Crudo' o 'Cocido' (valores por cada 100g)
+        const FOODS_DB = [
+            // --- PROTEÍNAS ---
+            { id: 'f1', name: 'Pechuga de pollo sin piel', brand: 'Super Pollo / Ariztía / Granel', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 165, p: 31, c: 0, f: 3.6, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f1b', name: 'Pechuga de pollo a la plancha', brand: 'Super Pollo / Ariztía', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 195, p: 33, c: 0, f: 4.5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f1c', name: 'Trutro de pollo sin piel', brand: 'Super Pollo / Ariztía / Granel', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 144, p: 20, c: 0, f: 7, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f2', name: 'Posta negra vacuno', brand: 'Carnicería / Supermercado', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 135, p: 22, c: 0, f: 5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f2b', name: 'Posta rosada vacuno', brand: 'Carnicería / Unimarc / Lider', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 140, p: 21, c: 0, f: 6, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f2c', name: 'Carne molida 5% grasa', brand: 'Lider / Jumbo / Carnicería', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 137, p: 21, c: 0, f: 5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f2d', name: 'Lomo liso vacuno', brand: 'Carnicería / Supermercado', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 190, p: 20, c: 0, f: 12, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f2e', name: 'Pechuga de pavo', brand: 'Sopraval / Supermercado', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 135, p: 29, c: 0, f: 1.5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f3', name: 'Atún al agua (drenado)', brand: 'Robinson Crusoe / Angelmo / Lider', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 116, p: 26, c: 0, f: 1, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f4', name: 'Jurel al agua (drenado)', brand: 'San José / Colorado', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 126, p: 21, c: 0, f: 4.5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f5', name: 'Reineta fresca', brand: 'Feria libre / Pescadería', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 112, p: 22, c: 0, f: 2.5, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f5b', name: 'Salmón fresco', brand: 'Feria libre / Jumbo / Lider', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 208, p: 20, c: 0, f: 13, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider'] },
+            { id: 'f5c', name: 'Merluza fresca', brand: 'Feria libre / Pescadería', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 89, p: 18, c: 0, f: 1.8, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f6', name: 'Huevo entero', brand: 'Super Huevos / Yemita / Feria', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 143, p: 12.6, c: 0.7, f: 9.5, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f6b', name: 'Claras de huevo líquidas', brand: 'Huevos Santa Rosa', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 52, p: 11, c: 0.7, f: 0.2, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus'] },
+            { id: 'f7', name: 'Yogur griego proteico', brand: 'Soprole Protein / Danone YoPro / Colun', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 73, p: 10, c: 4.5, f: 1.5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f8', name: 'Quesillo', brand: 'Colun / Soprole / Quillayes', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 103, p: 11.5, c: 3.5, f: 4.5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f8b', name: 'Leche descremada líquida', brand: 'Colun / Soprole / Surlat', category: 'Proteínas', portion: '100ml', grams: 100, weightState: 'Cocido', kcal: 34, p: 3.4, c: 5, f: 0.1, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Acuenta'] },
+            { id: 'f8c', name: 'Jamón de pavo cocido', brand: 'Sopraval / PF', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 104, p: 18, c: 1.5, f: 2.5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi'] },
+            { id: 'f8d', name: 'Proteína Whey (polvo)', brand: 'ON / Ultimate / Winkler / Dymatize', category: 'Proteínas', portion: '30g', grams: 30, weightState: 'Crudo', kcal: 380, p: 78, c: 8, f: 4, stores: ['Jumbo', 'Lider', 'Tottus'] },
+            { id: 'f8e', name: 'Tofu firme', brand: 'Supermercado / Tienda asiática', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 144, p: 15.7, c: 2.8, f: 8.7, stores: ['Jumbo', 'Lider'] },
+            { id: 'f8f', name: 'Carne de soya texturizada', brand: 'A granel / Tostaduría', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 330, p: 50, c: 30, f: 1, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f8g', name: 'Lentejas secas', brand: 'Banquete / Tucapel / Granel', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 352, p: 24.6, c: 63, f: 1.1, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f8h', name: 'Garbanzos secos', brand: 'Banquete / Tucapel / Granel', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 364, p: 19, c: 61, f: 6, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f8i', name: 'Porotos negros secos', brand: 'Banquete / Tucapel / Granel', category: 'Proteínas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 341, p: 21.6, c: 62.4, f: 1.4, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+
+            // --- CARBOHIDRATOS ---
+            { id: 'f9', name: 'Arroz grado 1 / integral', brand: 'Tucapel / Miraflores / Granel', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 130, p: 2.7, c: 28, f: 0.3, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f9b', name: 'Arroz grado 1 / integral', brand: 'Tucapel / Miraflores / Granel', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 358, p: 7, c: 79, f: 0.7, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f9c', name: 'Fideos integrales / normales', brand: 'Carozzi / Lucchetti', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 158, p: 5.8, c: 31, f: 0.9, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f9d', name: 'Fideos integrales / normales', brand: 'Carozzi / Lucchetti', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 350, p: 12, c: 72, f: 1.5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f10', name: 'Avena tradicional / instantánea', brand: 'Quaker / Vivo / Granel', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 379, p: 13.2, c: 67.7, f: 6.5, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f11', name: 'Papa', brand: 'Feria libre / Granel', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 77, p: 2, c: 17.5, f: 0.1, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f11b', name: 'Papa cocida', brand: 'Feria libre / Granel', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 87, p: 1.9, c: 20, f: 0.1, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f11c', name: 'Camote', brand: 'Feria libre / Supermercado', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 86, p: 1.6, c: 20.1, f: 0.1, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider'] },
+            { id: 'f11d', name: 'Quínoa', brand: 'Banquete / Granel', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 120, p: 4.4, c: 21.3, f: 1.9, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f11e', name: 'Choclo desgranado', brand: 'Feria libre / Minuto Verde', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 86, p: 3.3, c: 19, f: 1.2, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f12', name: 'Pan molde integral', brand: 'Ideal / Castaño / Bimbo', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 247, p: 10, c: 43, f: 3.5, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Acuenta'] },
+            { id: 'f13', name: 'Pan marraqueta', brand: 'Panadería / Supermercado', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 270, p: 9, c: 56, f: 1.5, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f13b', name: 'Pan hallulla', brand: 'Panadería / Supermercado', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 309, p: 8.5, c: 52, f: 7.5, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f13c', name: 'Galletas de arroz', brand: 'Tika / Dos en Uno', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Cocido', kcal: 387, p: 8, c: 81, f: 2.8, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f14', name: 'Plátano', brand: 'Feria libre', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 89, p: 1.1, c: 22.8, f: 0.3, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f15', name: 'Manzana', brand: 'Feria libre', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 52, p: 0.3, c: 13.8, f: 0.2, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f15b', name: 'Frutillas', brand: 'Feria libre', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 32, p: 0.7, c: 7.7, f: 0.3, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f15c', name: 'Arándanos', brand: 'Feria libre / Congelados', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 57, p: 0.7, c: 14.5, f: 0.3, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f15d', name: 'Brócoli', brand: 'Feria libre / Minuto Verde', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 34, p: 2.8, c: 6.6, f: 0.4, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f15e', name: 'Repollo / Acelga / Espinaca', brand: 'Feria libre', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 22, p: 2, c: 4, f: 0.2, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider'] },
+            { id: 'f15f', name: 'Tomate / Lechuga / Pepino', brand: 'Feria libre', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 16, p: 0.9, c: 3.5, f: 0.2, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f15g', name: 'Zapallo italiano / camote', brand: 'Feria libre', category: 'Carbohidratos', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 21, p: 1.1, c: 4.5, f: 0.2, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider'] },
+
+            // --- GRASAS ---
+            { id: 'f16', name: 'Palta Hass', brand: 'Feria libre / Supermercado', category: 'Grasas', portion: '100g', grams: 100, weightState: 'Crudo', kcal: 160, p: 2, c: 8.5, f: 14.7, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f17', name: 'Aceite de oliva extra virgen', brand: 'Chef / Natura / Belmount', category: 'Grasas', portion: '100g', grams: 10, weightState: 'Crudo', kcal: 884, p: 0, c: 0, f: 100, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'] },
+            { id: 'f18', name: 'Mantequilla de maní natural', brand: 'Wild Foods / Power Peanut / Granel', category: 'Grasas', portion: '100g', grams: 20, weightState: 'Cocido', kcal: 588, p: 25, c: 20, f: 50, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f19', name: 'Nueces mariposa', brand: 'Feria libre / Granel', category: 'Grasas', portion: '100g', grams: 30, weightState: 'Crudo', kcal: 654, p: 15.2, c: 13.7, f: 65.2, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f20', name: 'Almendras', brand: 'Granel / Marco Polo', category: 'Grasas', portion: '100g', grams: 30, weightState: 'Crudo', kcal: 579, p: 21.2, c: 21.6, f: 49.9, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] },
+            { id: 'f21', name: 'Maní tostado sin sal', brand: 'Granel / Tostaduría', category: 'Grasas', portion: '100g', grams: 30, weightState: 'Cocido', kcal: 567, p: 25.8, c: 16.1, f: 49.2, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f22', name: 'Semillas de chía / linaza', brand: 'Granel / Supermercado', category: 'Grasas', portion: '100g', grams: 15, weightState: 'Crudo', kcal: 486, p: 16.5, c: 42.1, f: 30.7, stores: ['Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider'] },
+            { id: 'f23', name: 'Aceitunas negras/verdes', brand: 'Feria libre / Granel', category: 'Grasas', portion: '100g', grams: 40, weightState: 'Cocido', kcal: 145, p: 1, c: 3.8, f: 15.3, stores: ['Feria/Granel', 'Jumbo', 'Lider'] },
+            { id: 'f24', name: 'Queso gouda / gauda', brand: 'Colun / Soprole', category: 'Grasas', portion: '100g', grams: 30, weightState: 'Cocido', kcal: 356, p: 25, c: 2.2, f: 27.4, stores: ['Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc'] }
+        ];
+        const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+        const MEAL_SECTIONS = ['Desayuno', 'Snack AM', 'Almuerzo', 'Snack PM', 'Pre-entreno', 'Post-entreno', 'Cena'];
+        const STORES = ['Todos', 'Feria/Granel', 'Jumbo', 'Santa Isabel', 'Lider', 'Tottus', 'Unimarc', 'Alvi', 'Mayorista 10', 'Acuenta'];
+        const PAY_METHODS = ['Transferencia', 'Efectivo', 'Flow', 'SumUp'];
+        const MUSCLES = ['Todos', 'Pecho', 'Espalda', 'Hombros', 'Bíceps', 'Tríceps', 'Cuádriceps', 'Femoral', 'Glúteos', 'Pantorrillas', 'Core', 'Cardio/HIIT'];
+
+        // Biblioteca de ejercicios estilo Harbiz
+        const EXERCISE_DB = [
+            { name: 'Press banca plano con barra', muscle: 'Pecho', env: 'Gimnasio' },
+            { name: 'Press banca inclinado con mancuernas', muscle: 'Pecho', env: 'Gimnasio' },
+            { name: 'Aperturas en polea alta', muscle: 'Pecho', env: 'Gimnasio' },
+            { name: 'Fondos en paralelas', muscle: 'Pecho', env: 'Peso corporal' },
+            { name: 'Flexiones de brazos (push-ups)', muscle: 'Pecho', env: 'Peso corporal' },
+            { name: 'Flexiones inclinadas', muscle: 'Pecho', env: 'Casa' },
+            { name: 'Jalón al pecho en polea', muscle: 'Espalda', env: 'Gimnasio' },
+            { name: 'Remo con barra', muscle: 'Espalda', env: 'Gimnasio' },
+            { name: 'Remo unilateral con mancuerna', muscle: 'Espalda', env: 'Casa' },
+            { name: 'Dominadas pronas', muscle: 'Espalda', env: 'Peso corporal' },
+            { name: 'Remo invertido', muscle: 'Espalda', env: 'Peso corporal' },
+            { name: 'Press militar con barra', muscle: 'Hombros', env: 'Gimnasio' },
+            { name: 'Elevaciones laterales con mancuernas', muscle: 'Hombros', env: 'Casa' },
+            { name: 'Face pull en polea', muscle: 'Hombros', env: 'Gimnasio' },
+            { name: 'Curl de bíceps con barra Z', muscle: 'Bíceps', env: 'Gimnasio' },
+            { name: 'Curl martillo con mancuernas', muscle: 'Bíceps', env: 'Casa' },
+            { name: 'Extensión de tríceps en polea', muscle: 'Tríceps', env: 'Gimnasio' },
+            { name: 'Fondos de tríceps en banco', muscle: 'Tríceps', env: 'Casa' },
+            { name: 'Sentadilla trasera con barra', muscle: 'Cuádriceps', env: 'Gimnasio' },
+            { name: 'Prensa de piernas 45°', muscle: 'Cuádriceps', env: 'Gimnasio' },
+            { name: 'Zancadas / estocadas con mancuernas', muscle: 'Cuádriceps', env: 'Casa' },
+            { name: 'Sentadilla búlgara', muscle: 'Cuádriceps', env: 'Casa' },
+            { name: 'Sentadilla al aire', muscle: 'Cuádriceps', env: 'Peso corporal' },
+            { name: 'Peso muerto rumano con barra', muscle: 'Femoral', env: 'Gimnasio' },
+            { name: 'Curl femoral acostado', muscle: 'Femoral', env: 'Gimnasio' },
+            { name: 'Hip thrust con barra', muscle: 'Glúteos', env: 'Gimnasio' },
+            { name: 'Puente de glúteo a una pierna', muscle: 'Glúteos', env: 'Peso corporal' },
+            { name: 'Elevación de talones de pie', muscle: 'Pantorrillas', env: 'Casa' },
+            { name: 'Plancha frontal', muscle: 'Core', env: 'Peso corporal' },
+            { name: 'Crunch en polea alta', muscle: 'Core', env: 'Gimnasio' },
+            { name: 'Elevación de piernas colgado', muscle: 'Core', env: 'Peso corporal' },
+            { name: 'Burpees', muscle: 'Cardio/HIIT', env: 'Peso corporal' },
+            { name: 'Bicicleta estática Zona 2', muscle: 'Cardio/HIIT', env: 'Gimnasio' },
+            { name: 'Caminata inclinada en trotadora', muscle: 'Cardio/HIIT', env: 'Gimnasio' }
+        ];
+
+        // Estado global
+        let state = {
+            students: [],
+            activeStudentId: null,
+            activeTab: 'dashboard',
+            activeDay: 'Lunes',
+            activeMeal: 'Desayuno',
+            foodCategory: 'Todos',
+            storeFilter: 'Todos',
+            exEnvFilter: 'Todos',
+            exMuscleFilter: 'Todos'
+        };
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state.students = Array.isArray(parsed.students) ? parsed.students : [];
+                    state.activeStudentId = parsed.activeStudentId || (state.students[0]?.id ?? null);
+                }
+            } catch (e) {
+                console.error('Error cargando estado:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    students: state.students,
+                    activeStudentId: state.activeStudentId
+                }));
+            } catch (e) {
+                showToast('No se pudo guardar en el navegador.', 'error');
+            }
+        }
+
+        function getActiveStudent() {
+            return state.students.find(s => s.id === state.activeStudentId) || null;
+        }
+
+        function formatCLP(val) {
+            return '$' + Number(val || 0).toLocaleString('es-CL');
+        }
+
+        function getFatigueStatus(val) {
+            if (val <= 4) return { label: 'Bajo', color: 'text-emeraldMetric', bar: 'bg-emeraldMetric' };
+            if (val <= 7) return { label: 'Moderado', color: 'text-amberGold', bar: 'bg-amberGold' };
+            return { label: 'Alto', color: 'text-crimsonAlert', bar: 'bg-crimsonAlert' };
+        }
+
+        function calcMetrics(s) {
+            const tmb = s.sex === 'Hombre'
+                ? 88.362 + (13.397 * s.weight) + (4.799 * s.height) - (5.677 * s.age)
+                : 447.593 + (9.247 * s.weight) + (3.098 * s.height) - (4.330 * s.age);
+            const get = tmb * Number(s.activity || 1.55);
+            const factor = s.goal === 'Déficit' ? 0.8 : s.goal === 'Superávit' ? 1.1 : 1;
+            const targetKcal = Math.round(get * factor);
+            return {
+                tmb: Math.round(tmb),
+                get: Math.round(get),
+                targetKcal,
+                targetP: Math.round((targetKcal * 0.30) / 4),
+                targetC: Math.round((targetKcal * 0.45) / 4),
+                targetF: Math.round((targetKcal * 0.25) / 9)
+            };
+        }
+
+        function calcConsumed(s) {
+            let kcal = 0, p = 0, c = 0, f = 0;
+            (s.nutritionPlan || []).forEach(it => {
+                const m = it.gramsUsed ? (Number(it.gramsUsed) / 100) : Number(it.mult || 1);
+                kcal += Number(it.kcal || 0) * m;
+                p += Number(it.p || 0) * m;
+                c += Number(it.c || 0) * m;
+                f += Number(it.f || 0) * m;
+            });
+            return { kcal: Math.round(kcal), p: Math.round(p), c: Math.round(c), f: Math.round(f) };
+        }
+
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const t = document.createElement('div');
+            const cls = type === 'error'
+                ? 'bg-red-950/95 border-red-500/50 text-red-100'
+                : type === 'warning'
+                ? 'bg-amber-950/95 border-amber-500/50 text-amber-100'
+                : 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100';
+            t.className = `${cls} border px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold text-center animate-fade-in`;
+            t.textContent = msg;
+            container.appendChild(t);
+            setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 250); }, 2300);
+        }
+
+        function switchTab(tab) {
+            state.activeTab = tab;
+            ['dashboard', 'students', 'routine', 'nutrition', 'payments'].forEach(t => {
+                const sec = document.getElementById(`view-${t}`);
+                if (sec) sec.classList.toggle('hidden', t !== tab);
+            });
+            document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+                const active = btn.dataset.tab === tab;
+                btn.classList.toggle('text-amberGold', active);
+                btn.classList.toggle('text-zinc-400', !active);
+            });
+            updateHeaderAndStickyBar();
+            if (tab === 'dashboard') renderDashboard();
+            if (tab === 'students') renderStudents();
+            if (tab === 'routine') renderRoutineView();
+            if (tab === 'nutrition') renderNutritionView();
+            if (tab === 'payments') renderPaymentsView();
+        }
+
+        function updateHeaderAndStickyBar() {
+            const s = getActiveStudent();
+            const sub = document.getElementById('activeStudentSubtitle');
+            const bar = document.getElementById('stickyMacroBar');
+            if (!s) {
+                if (sub) sub.textContent = 'Sin alumno seleccionado';
+                if (bar) bar.classList.add('hidden');
+                return;
+            }
+            const m = calcMetrics(s);
+            if (sub) sub.textContent = `Activo: ${s.name} · ${m.targetKcal} kcal`;
+            const showBar = state.activeTab === 'nutrition';
+            if (bar) bar.classList.toggle('hidden', !showBar);
+            if (showBar) {
+                const c = calcConsumed(s);
+                const rem = m.targetKcal - c.kcal;
+                document.getElementById('stickyName').textContent = s.name;
+                document.getElementById('stickyGoalBadge').textContent = s.goal;
+                document.getElementById('sumTargetKcal').textContent = `${m.targetKcal} kcal`;
+                document.getElementById('sumConsumedKcal').textContent = `${c.kcal} kcal`;
+                document.getElementById('sumRemainingKcal').textContent = `${rem} kcal`;
+                document.getElementById('sumProtText').textContent = `${c.p}/${m.targetP}g`;
+                document.getElementById('sumCarbText').textContent = `${c.c}/${m.targetC}g`;
+                document.getElementById('sumFatText').textContent = `${c.f}/${m.targetF}g`;
+                document.getElementById('sumProtBar').style.width = `${Math.min(100, (c.p / (m.targetP || 1)) * 100)}%`;
+                document.getElementById('sumCarbBar').style.width = `${Math.min(100, (c.c / (m.targetC || 1)) * 100)}%`;
+                document.getElementById('sumFatBar').style.width = `${Math.min(100, (c.f / (m.targetF || 1)) * 100)}%`;
+            }
+        }
+
+        function renderDashboard() {
+            const count = state.students.length;
+            let paid = 0, routines = 0, alerts = 0;
+            state.students.forEach(s => {
+                if (s.payment?.status === 'Pagado') paid += Number(s.payment.amount || 0);
+                if (Object.values(s.routine || {}).some(arr => arr.length > 0)) routines++;
+                if (Math.max(s.fatigue?.central || 0, s.fatigue?.peripheral || 0) >= 8) alerts++;
+            });
+            document.getElementById('dashStudentsCount').textContent = count;
+            document.getElementById('dashPaymentsCLP').textContent = formatCLP(paid);
+            document.getElementById('dashRoutinesCount').textContent = routines;
+            document.getElementById('dashFatigueAlerts').textContent = alerts;
+
+            const list = document.getElementById('dashStudentsList');
+            list.innerHTML = '';
+            if (count === 0) {
+                list.innerHTML = `<div class="text-center py-8 bg-card/50 border border-dashed border-borderSubtle rounded-2xl text-xs text-zinc-400">No tienes alumnos aún. Pulsa <strong>+ Nuevo</strong> para agregar tu primer alumno.</div>`;
+                return;
+            }
+            state.students.slice(0, 5).forEach(s => {
+                const row = document.createElement('div');
+                row.className = 'bg-card border border-borderSubtle rounded-2xl p-3 flex items-center justify-between gap-2';
+                row.innerHTML = `
+                    <div class="min-w-0">
+                        <div class="text-sm font-extrabold text-white truncate">${s.name}</div>
+                        <div class="text-[11px] text-zinc-400">${s.goal} · ${s.weight} kg · ${s.payment?.status || 'Pendiente'}</div>
+                    </div>
+                    <button onclick="selectStudentAndOpen('${s.id}', 'routine')" class="bg-amberGold text-obsidian font-bold text-xs px-3 py-1.5 rounded-xl shrink-0">Abrir</button>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        function renderStudents() {
+            const list = document.getElementById('studentsList');
+            list.innerHTML = '';
+            if (state.students.length === 0) {
+                list.innerHTML = `<div class="text-center py-10 bg-card/50 border border-dashed border-borderSubtle rounded-2xl text-xs text-zinc-400">Sin alumnos registrados. Pulsa <strong>+ Añadir Alumno</strong> para empezar.</div>`;
+                return;
+            }
+            state.students.forEach(s => {
+                const m = calcMetrics(s);
+                const card = document.createElement('div');
+                card.className = `bg-card border ${s.id === state.activeStudentId ? 'border-amberGold' : 'border-borderSubtle'} rounded-2xl p-4`;
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-extrabold text-white truncate">${s.name}</h3>
+                            <p class="text-[11px] text-zinc-400">${s.sex} · ${s.age} años · ${s.height} cm · ${s.weight} kg · ${m.targetKcal} kcal</p>
+                        </div>
+                        <button onclick="deleteStudent('${s.id}')" class="text-[10px] text-red-400 hover:underline font-semibold shrink-0">Eliminar</button>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        <button onclick="selectStudentAndOpen('${s.id}', 'routine')" class="bg-purpleAccent/20 text-purple-200 border border-purple-500/30 font-bold text-[11px] py-2 rounded-xl">Rutina / RFD</button>
+                        <button onclick="selectStudentAndOpen('${s.id}', 'nutrition')" class="bg-emerald-500/15 text-emeraldMetric border border-emerald-500/30 font-bold text-[11px] py-2 rounded-xl">Nutrición</button>
+                        <button onclick="openExamsModal('${s.id}')" class="bg-amber-500/15 text-amberGold border border-amber-500/30 font-bold text-[11px] py-2 rounded-xl">Exámenes PDF</button>
+                        <button onclick="openStudentModal('${s.id}')" class="bg-zinc-800 text-zinc-200 font-bold text-[11px] py-2 rounded-xl">Editar</button>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        function selectStudentAndOpen(id, tab) {
+            state.activeStudentId = id;
+            saveState();
+            switchTab(tab);
+        }
+
+        function openStudentModal(editId = null) {
+            document.getElementById('studentForm').reset();
+            document.getElementById('editStudentId').value = '';
+            document.getElementById('studentModalTitle').textContent = editId ? 'Editar Alumno' : 'Nuevo Alumno';
+            if (editId) {
+                const s = state.students.find(x => x.id === editId);
+                if (s) {
+                    document.getElementById('editStudentId').value = s.id;
+                    document.getElementById('fName').value = s.name;
+                    document.getElementById('fAge').value = s.age;
+                    document.getElementById('fHeight').value = s.height;
+                    document.getElementById('fWeight').value = s.weight;
+                    document.getElementById('fSex').value = s.sex;
+                    document.getElementById('fGoal').value = s.goal;
+                    document.getElementById('fActivity').value = s.activity;
+                    document.getElementById('fWork').value = s.work || '';
+                    document.getElementById('fConditions').value = s.conditions || '';
+                    document.getElementById('fAllergies').value = s.allergies || '';
+                    document.getElementById('fFee').value = s.payment?.amount ?? 45000;
+                    document.getElementById('fPayStatus').value = s.payment?.status ?? 'Pendiente';
+                }
+            }
+            document.getElementById('studentModal').classList.remove('hidden');
+        }
+
+        function closeStudentModal() {
+            document.getElementById('studentModal').classList.add('hidden');
+        }
+
+        function editActiveStudent() {
+            if (state.activeStudentId) openStudentModal(state.activeStudentId);
+        }
+
+        function saveStudent(e) {
+            if (e && e.preventDefault) e.preventDefault();
+            const editId = document.getElementById('editStudentId').value;
+            const data = {
+                name: document.getElementById('fName').value.trim(),
+                age: Number(document.getElementById('fAge').value),
+                height: Number(document.getElementById('fHeight').value),
+                weight: Number(document.getElementById('fWeight').value),
+                sex: document.getElementById('fSex').value,
+                goal: document.getElementById('fGoal').value,
+                activity: Number(document.getElementById('fActivity').value),
+                work: document.getElementById('fWork').value.trim(),
+                conditions: document.getElementById('fConditions').value.trim() || 'Ninguna',
+                allergies: document.getElementById('fAllergies').value.trim() || 'Ninguna'
+            };
+            const fee = Number(document.getElementById('fFee').value || 45000);
+            const payStatus = document.getElementById('fPayStatus').value || 'Pendiente';
+
+            if (editId) {
+                const idx = state.students.findIndex(x => x.id === editId);
+                if (idx !== -1) {
+                    state.students[idx] = {
+                        ...state.students[idx],
+                        ...data,
+                        payment: { ...(state.students[idx].payment || {}), amount: fee, status: payStatus }
+                    };
+                }
+                showToast('Alumno actualizado.');
+            } else {
+                const ns = {
+                    id: 'st_' + Date.now(),
+                    ...data,
+                    fatigue: { central: 3, peripheral: 3, notes: '' },
+                    routine: {},
+                    nutritionPlan: [],
+                    rfdHistory: [],
+                    exams: [],
+                    payment: { amount: fee, status: payStatus, method: 'Transferencia', date: new Date().toISOString().slice(0, 10) }
+                };
+                state.students.unshift(ns);
+                state.activeStudentId = ns.id;
+                showToast(`Alumno "${ns.name}" creado.`);
+            }
+            saveState();
+            closeStudentModal();
+            switchTab(state.activeTab);
+        }
+
+        function deleteStudent(id) {
+            state.students = state.students.filter(s => s.id !== id);
+            if (state.activeStudentId === id) {
+                state.activeStudentId = state.students[0]?.id ?? null;
+            }
+            saveState();
+            switchTab(state.activeTab);
+            showToast('Alumno eliminado.', 'warning');
+        }
+
+        // ============================================================
+        // PESTAÑA 3: RUTINA, GESTIÓN DE FATIGA Y MÓDULO RFD
+        // ============================================================
+        function renderRoutineView() {
+            const s = getActiveStudent();
+            document.getElementById('routineNoStudent').classList.toggle('hidden', !!s);
+            document.getElementById('routineContent').classList.toggle('hidden', !s);
+            if (!s) return;
+            document.getElementById('routineContent').classList.add('flex');
+
+            document.getElementById('fatigueStudentName').textContent = s.name;
+            const cFat = s.fatigue?.central ?? 3;
+            const pFat = s.fatigue?.peripheral ?? 3;
+            document.getElementById('centralFatigueSlider').value = cFat;
+            document.getElementById('peripheralFatigueSlider').value = pFat;
+            document.getElementById('fatigueNotesInput').value = s.fatigue?.notes || '';
+            updateFatigueUI();
+
+            const dayTabs = document.getElementById('routineDayTabs');
+            dayTabs.innerHTML = '';
+            let weeklyVol = 0;
+            let weeklySets = 0;
+            let activeDayVol = 0;
+
+            DAYS.forEach(d => {
+                const exs = s.routine?.[d] || [];
+                const count = exs.length;
+                let dVol = 0;
+                exs.forEach(ex => {
+                    const kg = Number(ex.kg || 0);
+                    const repNum = parseInt(String(ex.reps).split('-')[0], 10) || 1;
+                    const sets = Number(ex.sets || 0);
+                    dVol += Math.round(sets * repNum * kg);
+                    weeklySets += sets;
+                });
+                weeklyVol += dVol;
+                if (d === state.activeDay) activeDayVol = dVol;
+
+                const active = d === state.activeDay;
+                const btn = document.createElement('button');
+                btn.onclick = () => {
+                    state.activeDay = d;
+                    renderRoutineView();
+                };
+                btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 transition ${active ? 'bg-amberGold text-obsidian shadow-md shadow-amber-500/15' : 'bg-card border border-borderSubtle text-zinc-300'}`;
+                btn.innerHTML = `<span>${d}</span><span class="text-[10px] px-1.5 rounded-full ${active ? 'bg-obsidian/20 text-obsidian' : 'bg-zinc-800 text-zinc-400'}">${count}</span>`;
+                dayTabs.appendChild(btn);
+            });
+            const wVolEl = document.getElementById('weeklyVolumeDisplay');
+            if (wVolEl) {
+                wVolEl.textContent = `${weeklyVol.toLocaleString('es-CL')} kg`;
+                document.getElementById('weeklySetsDisplay').textContent = `${weeklySets} series totales`;
+                document.getElementById('monthlyVolumeDisplay').textContent = `${(weeklyVol * 4).toLocaleString('es-CL')} kg`;
+                document.getElementById('activeDayVolumeDisplay').textContent = `${state.activeDay}: ${activeDayVol.toLocaleString('es-CL')} kg`;
+            }
+            document.getElementById('customExDayLabel').textContent = state.activeDay;
+
+            const exList = document.getElementById('activeDayExercisesList');
+            exList.innerHTML = '';
+            const dayExs = s.routine?.[state.activeDay] || [];
+
+            if (dayExs.length === 0) {
+                exList.innerHTML = `<div class="text-center py-6 bg-card/50 border border-dashed border-borderSubtle rounded-2xl text-xs text-zinc-400">No hay ejercicios para el ${state.activeDay}. Añádelos desde la biblioteca Harbiz abajo.</div>`;
+            } else {
+                dayExs.forEach((ex, idx) => {
+                    const kg = Number(ex.kg || 0);
+                    const repNum = parseInt(String(ex.reps).split('-')[0], 10) || 1;
+                    const vol = Math.round(Number(ex.sets || 0) * repNum * kg);
+                    const row = document.createElement('div');
+                    row.className = 'bg-card border border-borderSubtle rounded-2xl p-3';
+                    row.innerHTML = `
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <div class="min-w-0">
+                                <div class="text-xs font-extrabold text-white truncate">${ex.name}</div>
+                                <div class="text-[10px] text-purpleAccent font-semibold">Volumen estimado: ${vol.toLocaleString('es-CL')} kg</div>
+                            </div>
+                            <button onclick="removeExercise(${idx})" class="text-zinc-400 hover:text-red-400 p-1 shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-5 gap-1.5 mb-2 text-[10px]">
+                            <div>
+                                <label class="text-amberGold font-bold block">KG</label>
+                                <input type="number" step="0.5" min="0" value="${kg}" onchange="updateExercise(${idx}, 'kg', this.value)" class="w-full bg-obsidian border border-amber-500/40 rounded-lg px-1.5 py-1 text-white font-bold">
+                            </div>
+                            <div>
+                                <label class="text-zinc-400 block">Series</label>
+                                <input type="number" min="1" value="${ex.sets}" onchange="updateExercise(${idx}, 'sets', this.value)" class="w-full bg-obsidian border border-borderSubtle rounded-lg px-1.5 py-1 text-white font-bold">
+                            </div>
+                            <div>
+                                <label class="text-zinc-400 block">Reps</label>
+                                <input type="text" value="${ex.reps}" onchange="updateExercise(${idx}, 'reps', this.value)" class="w-full bg-obsidian border border-borderSubtle rounded-lg px-1.5 py-1 text-white font-bold">
+                            </div>
+                            <div>
+                                <label class="text-zinc-400 block">Descanso</label>
+                                <input type="text" value="${ex.rest}" onchange="updateExercise(${idx}, 'rest', this.value)" class="w-full bg-obsidian border border-borderSubtle rounded-lg px-1.5 py-1 text-white font-bold">
+                            </div>
+                            <div>
+                                <label class="text-zinc-400 block">RIR</label>
+                                <select onchange="updateExercise(${idx}, 'rir', this.value)" class="w-full bg-obsidian border border-borderSubtle rounded-lg px-1 py-1 text-white font-bold">
+                                    ${['0', '1', '2', '3', '4+'].map(r => `<option value="${r}" ${ex.rir === r ? 'selected' : ''}>${r}</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+                        <input type="text" value="${ex.notes || ''}" onchange="updateExercise(${idx}, 'notes', this.value)" placeholder="Notas técnicas (tempo, agarre, etc.)" class="w-full bg-obsidian/70 border border-borderSubtle rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-200 placeholder-zinc-500 outline-none focus:border-purpleAccent">
+                    `;
+                    exList.appendChild(row);
+                });
+            }
+
+            renderExerciseLibrary();
+            renderRfdModule();
+        }
+
+        function updateFatigueUI() {
+            const c = Number(document.getElementById('centralFatigueSlider').value);
+            const p = Number(document.getElementById('peripheralFatigueSlider').value);
+            const cs = getFatigueStatus(c);
+            const ps = getFatigueStatus(p);
+
+            document.getElementById('centralFatigueLabel').textContent = `${c} / 10 (${cs.label})`;
+            document.getElementById('centralFatigueLabel').className = `font-extrabold ${cs.color}`;
+            document.getElementById('centralFatigueBar').style.width = `${c * 10}%`;
+            document.getElementById('centralFatigueBar').className = `h-full ${cs.bar} rounded-full transition-all duration-300`;
+
+            document.getElementById('peripheralFatigueLabel').textContent = `${p} / 10 (${ps.label})`;
+            document.getElementById('peripheralFatigueLabel').className = `font-extrabold ${ps.color}`;
+            document.getElementById('peripheralFatigueBar').style.width = `${p * 10}%`;
+            document.getElementById('peripheralFatigueBar').className = `h-full ${ps.bar} rounded-full transition-all duration-300`;
+
+            const maxF = Math.max(c, p);
+            const overall = document.getElementById('fatigueOverallBadge');
+            const rec = document.getElementById('fatigueRecommendation');
+
+            if (maxF <= 4) {
+                overall.textContent = 'Óptimo';
+                overall.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emeraldMetric';
+                rec.className = 'bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-2.5 text-[11px] text-emerald-200 font-medium mb-3';
+                rec.textContent = 'Mantener intensidad y progresión de cargas planificada.';
+            } else if (maxF <= 7) {
+                overall.textContent = 'Moderado';
+                overall.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/15 text-amberGold';
+                rec.className = 'bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 text-[11px] text-amber-200 font-medium mb-3';
+                rec.textContent = 'Reducir volumen un 10-20% y priorizar sueño/recuperación.';
+            } else {
+                overall.textContent = 'Alerta Alta';
+                overall.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-red-500/15 text-crimsonAlert';
+                rec.className = 'bg-red-500/10 border border-red-500/30 rounded-xl p-2.5 text-[11px] text-red-200 font-medium mb-3';
+                rec.textContent = 'Fatiga elevada: considerar semana de descarga (deload) o bajar intensidad (RIR 3-4).';
+            }
+        }
+
+        function saveFatigueData() {
+            const s = getActiveStudent();
+            if (!s) return;
+            s.fatigue = {
+                central: Number(document.getElementById('centralFatigueSlider').value),
+                peripheral: Number(document.getElementById('peripheralFatigueSlider').value),
+                notes: document.getElementById('fatigueNotesInput').value.trim()
+            };
+            saveState();
+            showToast('Registro de fatiga guardado.');
+        }
+
+        function setExEnvFilter(env) {
+            state.exEnvFilter = env;
+            document.querySelectorAll('.ex-env-btn').forEach(b => {
+                const active = b.dataset.env === env;
+                b.className = active
+                    ? 'ex-env-btn text-[10px] font-bold px-2 py-1 rounded-lg bg-amberGold text-obsidian'
+                    : 'ex-env-btn text-[10px] font-semibold px-2 py-1 rounded-lg bg-obsidian text-zinc-300 border border-borderSubtle';
+            });
+            renderExerciseLibrary();
+        }
+
+        function renderExerciseLibrary() {
+            const pills = document.getElementById('exMuscleFilterPills');
+            if (!pills) return;
+            pills.innerHTML = '';
+            MUSCLES.forEach(m => {
+                const active = m === state.exMuscleFilter;
+                const b = document.createElement('button');
+                b.onclick = () => { state.exMuscleFilter = m; renderExerciseLibrary(); };
+                b.className = `text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0 ${active ? 'bg-purpleAccent text-white' : 'bg-obsidian text-zinc-400 border border-borderSubtle'}`;
+                b.textContent = m;
+                pills.appendChild(b);
+            });
+
+            const q = (document.getElementById('exerciseSearchInput')?.value || '').trim().toLowerCase();
+            const list = document.getElementById('exerciseLibraryList');
+            if (!list) return;
+            list.innerHTML = '';
+
+            const filtered = EXERCISE_DB.filter(ex =>
+                (state.exEnvFilter === 'Todos' || ex.env === state.exEnvFilter) &&
+                (state.exMuscleFilter === 'Todos' || ex.muscle === state.exMuscleFilter) &&
+                (!q || ex.name.toLowerCase().includes(q) || ex.muscle.toLowerCase().includes(q))
+            );
+
+            if (filtered.length === 0) {
+                list.innerHTML = `<div class="text-center py-4 text-xs text-zinc-400">Sin ejercicios para ese filtro.</div>`;
+                return;
+            }
+
+            filtered.forEach(ex => {
+                const row = document.createElement('div');
+                row.className = 'bg-obsidian border border-borderSubtle rounded-xl p-2.5 flex items-center justify-between gap-2';
+                row.innerHTML = `
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-white truncate">${ex.name}</div>
+                        <div class="text-[10px] text-zinc-400">${ex.muscle} · ${ex.env}</div>
+                    </div>
+                    <button onclick="addExerciseToDay('${ex.name.replace(/'/g, "\\'")}')" class="bg-purpleAccent hover:bg-purple-500 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-lg shrink-0">+ Añadir</button>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        let rfdChartInstance = null;
+        function renderRfdChart(s) {
+            const canvas = document.getElementById('rfdChartCanvas');
+            if (!canvas || typeof window.Chart !== 'function') return;
+            const hist = [...(s.rfdHistory || [])].reverse().slice(-12);
+            if (rfdChartInstance) { rfdChartInstance.destroy(); rfdChartInstance = null; }
+            const ctx = canvas.getContext('2d');
+            rfdChartInstance = new window.Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: hist.length ? hist.map(r => r.date.slice(5)) : ['Sin datos'],
+                    datasets: [
+                        { label: 'Índice %', data: hist.length ? hist.map(r => calcReadinessScore(r)) : [0], borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.12)', tension: 0.35, fill: true },
+                        { label: 'RPE (×10)', data: hist.length ? hist.map(r => r.rpe * 10) : [0], borderColor: '#f59e0b', tension: 0.35 },
+                        { label: 'F. Central (×10)', data: hist.length ? hist.map(r => r.central * 10) : [0], borderColor: '#a855f7', tension: 0.35 },
+                        { label: 'F. Periférica (×10)', data: hist.length ? hist.map(r => r.peripheral * 10) : [0], borderColor: '#ef4444', tension: 0.35 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#d4d4d8', boxWidth: 10, font: { size: 10 } } } },
+                    scales: {
+                        x: { ticks: { color: '#a1a1aa', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                        y: { min: 0, max: 100, ticks: { color: '#a1a1aa', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    }
+                }
+            });
+        }
+
+        function addExerciseToDay(name) {
+            const s = getActiveStudent();
+            if (!s) return;
+            if (!s.routine) s.routine = {};
+            if (!s.routine[state.activeDay]) s.routine[state.activeDay] = [];
+            s.routine[state.activeDay].push({ name, kg: 0, sets: 3, reps: '10-12', rest: '90s', rir: '2', notes: '' });
+            saveState();
+            renderRoutineView();
+            showToast(`+ ${name} (${state.activeDay})`);
+        }
+
+        function addCustomExercise() {
+            const inp = document.getElementById('customExerciseInput');
+            const name = inp.value.trim();
+            if (!name) return;
+            addExerciseToDay(name);
+            inp.value = '';
+        }
+
+        function updateExercise(idx, field, val) {
+            const s = getActiveStudent();
+            if (!s) return;
+            s.routine[state.activeDay][idx][field] = (field === 'sets' || field === 'kg') ? Number(val) : val;
+            saveState();
+            if (field === 'sets' || field === 'reps' || field === 'kg') renderRoutineView();
+        }
+
+        function removeExercise(idx) {
+            const s = getActiveStudent();
+            if (!s) return;
+            s.routine[state.activeDay].splice(idx, 1);
+            saveState();
+            renderRoutineView();
+        }
+
+        // ============================================================
+        // MÓDULO RFD (PERCEPCIÓN DE ESFUERZO Y FATIGA CENTRAL)
+        // ============================================================
+        function calcReadinessScore(r) {
+            const positive = (Number(r.energy) + Number(r.sleep)) * 5;
+            const negative = (Number(r.rpe) + Number(r.central) + Number(r.peripheral) + Number(r.stress)) * 2.5;
+            return Math.max(0, Math.min(100, Math.round((positive + (100 - negative)) / 2)));
+        }
+
+        function updateRfdPreview() {
+            const rpe = Number(document.getElementById('rfdRpeSlider').value);
+            const central = Number(document.getElementById('rfdCentralSlider').value);
+            const peripheral = Number(document.getElementById('rfdPeripheralSlider').value);
+            const energy = Number(document.getElementById('rfdEnergySlider').value);
+            const sleep = Number(document.getElementById('rfdSleepSlider').value);
+            const stress = Number(document.getElementById('rfdStressSlider').value);
+
+            const rpeSt = getFatigueStatus(rpe);
+            const cSt = getFatigueStatus(central);
+            const pSt = getFatigueStatus(peripheral);
+
+            const rpeEl = document.getElementById('rfdRpeLabel');
+            rpeEl.textContent = `${rpe} / 10 (${rpeSt.label})`;
+            rpeEl.className = `font-extrabold ${rpeSt.color}`;
+
+            const cEl = document.getElementById('rfdCentralLabel');
+            cEl.textContent = `${central} / 10 (${cSt.label})`;
+            cEl.className = `font-extrabold ${cSt.color}`;
+
+            const pEl = document.getElementById('rfdPeripheralLabel');
+            pEl.textContent = `${peripheral} / 10 (${pSt.label})`;
+            pEl.className = `font-extrabold ${pSt.color}`;
+
+            document.getElementById('rfdEnergyLabel').textContent = energy;
+            document.getElementById('rfdSleepLabel').textContent = sleep;
+            document.getElementById('rfdStressLabel').textContent = stress;
+
+            const idx = calcReadinessScore({ rpe, central, peripheral, energy, sleep, stress });
+            const badge = document.getElementById('rfdReadinessBadge');
+            badge.textContent = `Índice: ${idx}%`;
+            if (idx >= 70) {
+                badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emeraldMetric';
+            } else if (idx >= 45) {
+                badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amberGold';
+            } else {
+                badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/15 text-crimsonAlert';
+            }
+        }
+
+        function resetRfdForm() {
+            document.getElementById('rfdEditId').value = '';
+            document.getElementById('rfdDateInput').value = new Date().toISOString().slice(0, 10);
+            document.getElementById('rfdSessionInput').value = `${state.activeDay}`;
+            document.getElementById('rfdRpeSlider').value = 6;
+            document.getElementById('rfdCentralSlider').value = 5;
+            document.getElementById('rfdPeripheralSlider').value = 5;
+            document.getElementById('rfdEnergySlider').value = 7;
+            document.getElementById('rfdSleepSlider').value = 7;
+            document.getElementById('rfdStressSlider').value = 4;
+            document.getElementById('rfdScoreInput').value = '';
+            document.getElementById('rfdNotesInput').value = '';
+            document.getElementById('rfdCancelEditBtn').classList.add('hidden');
+            updateRfdPreview();
+        }
+
+        function renderRfdModule() {
+            const s = getActiveStudent();
+            if (!s) return;
+            if (!Array.isArray(s.rfdHistory)) s.rfdHistory = [];
+            if (!document.getElementById('rfdEditId').value) {
+                document.getElementById('rfdDateInput').value = new Date().toISOString().slice(0, 10);
+                document.getElementById('rfdSessionInput').value = state.activeDay;
+            }
+            updateRfdPreview();
+
+            document.getElementById('rfdCountLabel').textContent = `${s.rfdHistory.length} registros`;
+            const list = document.getElementById('rfdHistoryList');
+            list.innerHTML = '';
+
+            if (s.rfdHistory.length === 0) {
+                list.innerHTML = `<div class="text-center py-4 text-xs text-zinc-400 bg-obsidian/60 rounded-xl border border-dashed border-borderSubtle">Aún no hay evaluaciones RFD registradas.</div>`;
+                return;
+            }
+
+            s.rfdHistory.forEach(rec => {
+                const idx = calcReadinessScore(rec);
+                const idxCls = idx >= 70 ? 'text-emeraldMetric' : idx >= 45 ? 'text-amberGold' : 'text-crimsonAlert';
+                const el = document.createElement('div');
+                el.className = 'bg-obsidian border border-borderSubtle rounded-xl p-2.5';
+                el.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <div class="min-w-0">
+                            <span class="text-xs font-bold text-white">${rec.date}</span>
+                            <span class="text-[10px] text-zinc-400"> · ${rec.session || 'Sesión'}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[10px] font-extrabold ${idxCls}">${idx}%</span>
+                            <button onclick="editRfdRecord('${rec.id}')" class="text-[10px] text-amberGold hover:underline font-semibold">Editar</button>
+                            <button onclick="deleteRfdRecord('${rec.id}')" class="text-[10px] text-red-400 hover:underline font-semibold">Eliminar</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-zinc-300">
+                        <span>RPE: <strong>${rec.rpe}</strong></span>
+                        <span>Fatiga C: <strong>${rec.central}</strong></span>
+                        <span>Fatiga P: <strong>${rec.peripheral}</strong></span>
+                        <span>Energía: <strong>${rec.energy}</strong></span>
+                        <span>Sueño: <strong>${rec.sleep}</strong></span>
+                        <span>Estrés: <strong>${rec.stress}</strong></span>
+                        ${rec.rfdValue ? `<span class="text-amberGold">RFD: <strong>${rec.rfdValue}</strong></span>` : ''}
+                    </div>
+                    ${rec.notes ? `<div class="text-[10px] text-zinc-400 mt-1 italic">${rec.notes}</div>` : ''}
+                `;
+                list.appendChild(el);
+            });
+        }
+
+        function saveRfdRecord() {
+            const s = getActiveStudent();
+            if (!s) return;
+            if (!Array.isArray(s.rfdHistory)) s.rfdHistory = [];
+
+            const editId = document.getElementById('rfdEditId').value;
+            const rec = {
+                id: editId || ('rfd_' + Date.now()),
+                date: document.getElementById('rfdDateInput').value || new Date().toISOString().slice(0, 10),
+                session: document.getElementById('rfdSessionInput').value.trim() || state.activeDay,
+                rpe: Number(document.getElementById('rfdRpeSlider').value),
+                central: Number(document.getElementById('rfdCentralSlider').value),
+                peripheral: Number(document.getElementById('rfdPeripheralSlider').value),
+                energy: Number(document.getElementById('rfdEnergySlider').value),
+                sleep: Number(document.getElementById('rfdSleepSlider').value),
+                stress: Number(document.getElementById('rfdStressSlider').value),
+                rfdValue: document.getElementById('rfdScoreInput').value.trim(),
+                notes: document.getElementById('rfdNotesInput').value.trim()
+            };
+
+            if (editId) {
+                const i = s.rfdHistory.findIndex(x => x.id === editId);
+                if (i !== -1) s.rfdHistory[i] = rec;
+                showToast('Registro RFD actualizado.');
+            } else {
+                s.rfdHistory.unshift(rec);
+                showToast('Registro RFD guardado.');
+            }
+
+            s.fatigue = {
+                central: rec.central,
+                peripheral: rec.peripheral,
+                notes: rec.notes || s.fatigue?.notes || ''
+            };
+
+            saveState();
+            resetRfdForm();
+            renderRfdModule();
+            updateFatigueUI();
+        }
+
+        function editRfdRecord(id) {
+            const s = getActiveStudent();
+            if (!s) return;
+            const rec = (s.rfdHistory || []).find(x => x.id === id);
+            if (!rec) return;
+            document.getElementById('rfdEditId').value = rec.id;
+            document.getElementById('rfdDateInput').value = rec.date;
+            document.getElementById('rfdSessionInput').value = rec.session || '';
+            document.getElementById('rfdRpeSlider').value = rec.rpe;
+            document.getElementById('rfdCentralSlider').value = rec.central;
+            document.getElementById('rfdPeripheralSlider').value = rec.peripheral;
+            document.getElementById('rfdEnergySlider').value = rec.energy;
+            document.getElementById('rfdSleepSlider').value = rec.sleep;
+            document.getElementById('rfdStressSlider').value = rec.stress;
+            document.getElementById('rfdScoreInput').value = rec.rfdValue || '';
+            document.getElementById('rfdNotesInput').value = rec.notes || '';
+            document.getElementById('rfdCancelEditBtn').classList.remove('hidden');
+            updateRfdPreview();
+        }
+
+        function deleteRfdRecord(id) {
+            const s = getActiveStudent();
+            if (!s) return;
+            s.rfdHistory = (s.rfdHistory || []).filter(x => x.id !== id);
+            saveState();
+            renderRfdModule();
+            showToast('Registro RFD eliminado.', 'warning');
+        }
+
+        // ============================================================
+        // PESTAÑA 4: NUTRICIÓN (7 COMIDAS + ALIMENTOS DE CHILE)
+        // ============================================================
+        function renderNutritionView() {
+            const s = getActiveStudent();
+            document.getElementById('nutritionNoStudent').classList.toggle('hidden', !!s);
+            document.getElementById('nutritionContent').classList.toggle('hidden', !s);
+            if (!s) return;
+            document.getElementById('nutritionContent').classList.add('flex');
+
+            const m = calcMetrics(s);
+            document.getElementById('nutriStudentMeta').textContent = `${s.name} · ${s.goal} · ${s.weight} kg · ${s.height} cm`;
+            document.getElementById('nutriTMB').textContent = `${m.tmb} kcal`;
+            document.getElementById('nutriGET').textContent = `${m.get} kcal`;
+            document.getElementById('nutriTarget').textContent = `${m.targetKcal} kcal`;
+
+            // Tabs de las 7 comidas
+            const mealTabs = document.getElementById('mealTabsContainer');
+            mealTabs.innerHTML = '';
+            MEAL_SECTIONS.forEach(meal => {
+                const count = (s.nutritionPlan || []).filter(it => (it.meal || 'Desayuno') === meal).length;
+                const active = meal === state.activeMeal;
+                const btn = document.createElement('button');
+                btn.onclick = () => { state.activeMeal = meal; renderNutritionView(); };
+                btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 transition ${active ? 'bg-emeraldMetric text-obsidian shadow-md shadow-emerald-500/15' : 'bg-card border border-borderSubtle text-zinc-300'}`;
+                btn.innerHTML = `<span>${meal}</span><span class="text-[10px] px-1.5 rounded-full ${active ? 'bg-obsidian/20 text-obsidian' : 'bg-zinc-800 text-zinc-400'}">${count}</span>`;
+                mealTabs.appendChild(btn);
+            });
+            document.getElementById('activeMealBadge').textContent = state.activeMeal;
+
+            // Alimentos en la comida activa
+            const mealContainer = document.getElementById('activeMealFoodsContainer');
+            mealContainer.innerHTML = '';
+            const items = (s.nutritionPlan || []).map((it, globalIdx) => ({ it, globalIdx })).filter(x => (x.it.meal || 'Desayuno') === state.activeMeal);
+
+            if (items.length === 0) {
+                mealContainer.innerHTML = `<div class="text-center py-5 bg-card/50 border border-dashed border-borderSubtle rounded-2xl text-xs text-zinc-400">Sin alimentos en ${state.activeMeal}. Añádelos desde el catálogo abajo.</div>`;
+            } else {
+                items.forEach(({ it, globalIdx }) => {
+                    const gUsed = it.gramsUsed ? Number(it.gramsUsed) : Math.round((Number(it.mult || 1)) * 100);
+                    const mult = gUsed / 100;
+                    const ws = it.weightState || 'Crudo';
+                    const wsCls = ws === 'Crudo' ? 'bg-amber-500/15 text-amberGold border-amber-500/30' : 'bg-emerald-500/15 text-emeraldMetric border-emerald-500/30';
+                    const row = document.createElement('div');
+                    row.className = 'bg-card border border-borderSubtle rounded-2xl p-3 flex items-center justify-between gap-2';
+                    row.innerHTML = `
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 mb-0.5">
+                                <span class="text-xs font-bold text-white truncate">${it.name}</span>
+                                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${wsCls}">${ws}</span>
+                            </div>
+                            <div class="text-[10px] text-zinc-400 truncate">${it.brand} · ${gUsed}g (${ws.toLowerCase()})</div>
+                            <div class="text-[10px] font-semibold mt-0.5 flex gap-2">
+                                <span class="text-amberGold">${Math.round(it.kcal * mult)} kcal</span>
+                                <span class="text-crimsonAlert">P:${Math.round(it.p * mult)}g</span>
+                                <span class="text-emeraldMetric">C:${Math.round(it.c * mult)}g</span>
+                                <span class="text-amber-300">G:${Math.round(it.f * mult)}g</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <div class="flex items-center bg-obsidian border border-borderSubtle rounded-lg overflow-hidden">
+                                <input type="number" step="5" min="5" value="${gUsed}" onchange="updateFoodGrams(${globalIdx}, this.value)" class="w-14 bg-transparent text-center text-xs font-bold text-white py-1 outline-none">
+                                <span class="text-[10px] text-zinc-400 pr-1.5">g</span>
+                            </div>
+                            <button onclick="removeFoodFromPlan(${globalIdx})" class="text-zinc-400 hover:text-red-400 p-1">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    `;
+                    mealContainer.appendChild(row);
+                });
+            }
+
+            renderStoreFilters();
+            renderFoodsList();
+            updateHeaderAndStickyBar();
+        }
+
+        function setFoodCategory(cat) {
+            state.foodCategory = cat;
+            document.querySelectorAll('.food-cat-btn').forEach(b => {
+                const active = b.dataset.cat === cat;
+                b.className = active
+                    ? 'food-cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-amberGold text-obsidian shrink-0'
+                    : 'food-cat-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian border border-borderSubtle text-zinc-300 shrink-0';
+            });
+            renderFoodsList();
+        }
+
+        function renderStoreFilters() {
+            const c = document.getElementById('storeFilterPills');
+            c.innerHTML = '';
+            STORES.forEach(st => {
+                const active = st === state.storeFilter;
+                const b = document.createElement('button');
+                b.onclick = () => { state.storeFilter = st; renderStoreFilters(); renderFoodsList(); };
+                b.className = `text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0 ${active ? 'bg-purpleAccent text-white' : 'bg-obsidian text-zinc-400 border border-borderSubtle'}`;
+                b.textContent = st;
+                c.appendChild(b);
+            });
+        }
+
+        function renderFoodsList() {
+            const q = (document.getElementById('foodSearchInput')?.value || '').trim().toLowerCase();
+            const list = document.getElementById('foodsListContainer');
+            list.innerHTML = '';
+
+            const filtered = FOODS_DB.filter(f =>
+                (state.foodCategory === 'Todos' || f.category === state.foodCategory) &&
+                (state.storeFilter === 'Todos' || (f.stores || []).includes(state.storeFilter)) &&
+                (!q || f.name.toLowerCase().includes(q) || f.brand.toLowerCase().includes(q))
+            );
+
+            if (filtered.length === 0) {
+                list.innerHTML = `<div class="text-center py-6 text-xs text-zinc-400">Sin alimentos para ese filtro.</div>`;
+                return;
+            }
+
+            filtered.forEach(f => {
+                const ws = f.weightState || 'Crudo';
+                const wsCls = ws === 'Crudo' ? 'bg-amber-500/15 text-amberGold border-amber-500/30' : 'bg-emerald-500/15 text-emeraldMetric border-emerald-500/30';
+                const row = document.createElement('div');
+                row.className = 'bg-obsidian border border-borderSubtle rounded-xl p-2.5 flex items-center justify-between gap-2';
+                row.innerHTML = `
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-bold text-white truncate">${f.name}</span>
+                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${wsCls}">${ws}</span>
+                        </div>
+                        <div class="text-[10px] text-zinc-400 truncate">${f.brand}</div>
+                        <div class="text-[10px] font-semibold mt-0.5 flex flex-wrap gap-x-2">
+                            <span class="text-amberGold">${f.kcal} kcal</span>
+                            <span class="text-crimsonAlert">P:${f.p}g</span>
+                            <span class="text-emeraldMetric">C:${f.c}g</span>
+                            <span class="text-amber-300">G:${f.f}g</span>
+                            <span class="text-zinc-500">(100g ${ws.toLowerCase()})</span>
+                        </div>
+                    </div>
+                    <button onclick="addFoodToPlan('${f.id}')" class="bg-emeraldMetric hover:bg-emerald-400 text-obsidian font-extrabold text-[10px] px-2.5 py-2 rounded-lg shrink-0 transition">+ ${state.activeMeal.split(' ')[0]}</button>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        function addFoodToPlan(foodId) {
+            const s = getActiveStudent();
+            if (!s) return;
+            const food = FOODS_DB.find(f => f.id === foodId);
+            if (!food) return;
+            if (!Array.isArray(s.nutritionPlan)) s.nutritionPlan = [];
+            s.nutritionPlan.push({ ...food, meal: state.activeMeal, gramsUsed: food.grams || 100, mult: (food.grams || 100) / 100 });
+            saveState();
+            renderNutritionView();
+            showToast(`+ ${food.name} (${food.grams || 100}g ${food.weightState || 'Crudo'}) en ${state.activeMeal}`);
+        }
+
+        function updateFoodGrams(globalIdx, val) {
+            const s = getActiveStudent();
+            if (!s) return;
+            const g = Math.max(5, Number(val) || 100);
+            s.nutritionPlan[globalIdx].gramsUsed = g;
+            s.nutritionPlan[globalIdx].mult = g / 100;
+            saveState();
+            renderNutritionView();
+        }
+
+        function removeFoodFromPlan(globalIdx) {
+            const s = getActiveStudent();
+            if (!s) return;
+            s.nutritionPlan.splice(globalIdx, 1);
+            saveState();
+            renderNutritionView();
+        }
+
+        // ============================================================
+        // PESTAÑA 5: PAGOS (CLP)
+        // ============================================================
+        function renderPaymentsView() {
+            let collected = 0;
+            let pending = 0;
+            const list = document.getElementById('paymentsList');
+            list.innerHTML = '';
+
+            if (state.students.length === 0) {
+                list.innerHTML = `<div class="text-center py-10 bg-card/50 border border-dashed border-borderSubtle rounded-2xl text-xs text-zinc-400">Añade alumnos para controlar sus pagos en CLP.</div>`;
+                document.getElementById('payTotalCollected').textContent = '$0';
+                document.getElementById('payTotalPending').textContent = '$0';
+                return;
+            }
+
+            state.students.forEach(s => {
+                if (!s.payment) s.payment = { amount: 45000, status: 'Pendiente', method: 'Transferencia', date: new Date().toISOString().slice(0, 10) };
+                if (s.payment.status === 'Pagado') collected += Number(s.payment.amount || 0);
+                else pending += Number(s.payment.amount || 0);
+
+                const statusCls = s.payment.status === 'Pagado'
+                    ? 'bg-emerald-500/15 text-emeraldMetric border-emerald-500/30'
+                    : s.payment.status === 'Vencido'
+                    ? 'bg-red-500/15 text-crimsonAlert border-red-500/30'
+                    : 'bg-amber-500/15 text-amberGold border-amber-500/30';
+
+                const card = document.createElement('div');
+                card.className = 'bg-card border border-borderSubtle rounded-2xl p-3.5';
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 mb-2.5">
+                        <div class="min-w-0">
+                            <div class="text-sm font-extrabold text-white truncate">${s.name}</div>
+                            <div class="text-[11px] text-zinc-400">Mensualidad: <strong class="text-white">${formatCLP(s.payment.amount)}</strong></div>
+                        </div>
+                        <button onclick="cyclePaymentStatus('${s.id}')" class="text-[10px] font-bold px-2.5 py-1 rounded-full border ${statusCls}">${s.payment.status}</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-[10px]">
+                        <div>
+                            <label class="text-zinc-400 block mb-0.5">Método</label>
+                            <select onchange="updatePaymentField('${s.id}', 'method', this.value)" class="w-full bg-obsidian border border-borderSubtle rounded-lg px-2 py-1.5 text-white">
+                                ${PAY_METHODS.map(pm => `<option value="${pm}" ${s.payment.method === pm ? 'selected' : ''}>${pm}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-zinc-400 block mb-0.5">Fecha</label>
+                            <input type="date" value="${s.payment.date || ''}" onchange="updatePaymentField('${s.id}', 'date', this.value)" class="w-full bg-obsidian border border-borderSubtle rounded-lg px-2 py-1.5 text-white">
+                        </div>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+
+            document.getElementById('payTotalCollected').textContent = formatCLP(collected);
+            document.getElementById('payTotalPending').textContent = formatCLP(pending);
+        }
+
+        function cyclePaymentStatus(id) {
+            const s = state.students.find(x => x.id === id);
+            if (!s) return;
+            const order = ['Pendiente', 'Pagado', 'Vencido'];
+            const next = order[(order.indexOf(s.payment?.status || 'Pendiente') + 1) % order.length];
+            s.payment.status = next;
+            saveState();
+            renderPaymentsView();
+            showToast(`Estado de ${s.name}: ${next}`);
+        }
+
+        function updatePaymentField(id, field, val) {
+            const s = state.students.find(x => x.id === id);
+            if (!s) return;
+            s.payment[field] = val;
+            saveState();
+        }
+
+        // ============================================================
+        // EXPORTAR Y DESCARGAR PDFs INDEPENDIENTES
+        // ============================================================
+        let lastExportText = '';
+
+        function buildPrintableHTML(student, section) {
+            const m = calcMetrics(student);
+            const c = calcConsumed(student);
+            const today = new Date().toLocaleDateString('es-CL');
+
+            const titles = {
+                nutrition: 'Plan Nutricional',
+                training: 'Plan de Entrenamiento',
+                rfd: 'Reporte RFD · Percepción de Esfuerzo y Fatiga',
+                full: 'Pauta Integral (Nutrición, Entrenamiento y RFD)'
+            };
+
+            let html = `
+                <div style="font-family: Inter, Arial, sans-serif; color: #18181b; background: #ffffff; padding: 16px; line-height: 1.45;">
+                    <div style="border-bottom: 3px solid #f59e0b; padding-bottom: 10px; margin-bottom: 16px;">
+                        <h1 style="margin: 0; font-size: 20px; color: #09090b;">Coach server Pro</h1>
+                        <p style="margin: 2px 0 0; font-size: 13px; color: #b45309; font-weight: 700;">${titles[section]}</p>
+                        <p style="margin: 4px 0 0; font-size: 11px; color: #52525b;">Alumno: <strong>${student.name}</strong> · ${student.sex}, ${student.age} años · ${student.height} cm · ${student.weight} kg · Fecha: ${today}</p>
+                    </div>
+            `;
+
+            if (section === 'nutrition' || section === 'full') {
+                html += `
+                    <div style="margin-bottom: 18px;">
+                        <h2 style="font-size: 14px; margin: 0 0 6px; color: #047857; border-bottom: 1px solid #e4e4e7; padding-bottom: 4px;">Plan Nutricional (Harris-Benedict Revisada)</h2>
+                        <p style="font-size: 11px; margin: 4px 0;">
+                            <strong>Objetivo:</strong> ${student.goal} | <strong>TMB:</strong> ${m.tmb} kcal | <strong>GET:</strong> ${m.get} kcal | <strong>Meta Diaria:</strong> ${m.targetKcal} kcal<br>
+                            <strong>Macros Meta:</strong> Proteínas ${m.targetP}g · Carbohidratos ${m.targetC}g · Grasas ${m.targetF}g<br>
+                            <strong>Total Pautado:</strong> ${c.kcal} kcal (P: ${c.p}g · C: ${c.c}g · G: ${c.f}g)<br>
+                            <strong>Enfermedades:</strong> ${student.conditions || 'Ninguna'} | <strong>Alergias:</strong> ${student.allergies || 'Ninguna'}
+                        </p>
+                `;
+                MEAL_SECTIONS.forEach(meal => {
+                    const items = (student.nutritionPlan || []).filter(it => (it.meal || 'Desayuno') === meal);
+                    if (items.length === 0) return;
+                    html += `<div style="margin-top: 8px;"><strong style="font-size: 11px; color: #18181b;">${meal}</strong><ul style="margin: 3px 0 0 16px; padding: 0; font-size: 11px;">`;
+                    items.forEach(it => {
+                        const mult = Number(it.mult || 1);
+                        html += `<li>${it.name} (${it.brand}) — ${it.portion} × ${mult} · <strong>${Math.round(it.kcal * mult)} kcal</strong> (P:${Math.round(it.p * mult)}g C:${Math.round(it.c * mult)}g G:${Math.round(it.f * mult)}g)</li>`;
+                    });
+                    html += `</ul></div>`;
+                });
+                html += `</div>`;
+            }
+
+            if (section === 'training' || section === 'full') {
+                html += `
+                    <div style="margin-bottom: 18px;">
+                        <h2 style="font-size: 14px; margin: 0 0 6px; color: #b45309; border-bottom: 1px solid #e4e4e7; padding-bottom: 4px;">Plan de Entrenamiento y Fatiga</h2>
+                        <p style="font-size: 11px; margin: 4px 0 8px;">
+                            <strong>Fatiga Central (SNC):</strong> ${student.fatigue?.central || 3}/10 | <strong>Fatiga Periférica (Muscular):</strong> ${student.fatigue?.peripheral || 3}/10<br>
+                            ${student.fatigue?.notes ? `<strong>Notas:</strong> ${student.fatigue.notes}` : ''}
+                        </p>
+                `;
+                DAYS.forEach(d => {
+                    const exs = student.routine?.[d] || [];
+                    if (exs.length === 0) return;
+                    html += `
+                        <div style="margin-top: 8px;">
+                            <strong style="font-size: 11px; color: #18181b;">${d}</strong>
+                            <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-top: 3px;">
+                                <thead>
+                                    <tr style="background: #f4f4f5; text-align: left;">
+                                        <th style="border: 1px solid #d4d4d8; padding: 4px;">Ejercicio</th>
+                                        <th style="border: 1px solid #d4d4d8; padding: 4px;">KG</th>
+                                        <th style="border: 1px solid #d4d4d8; padding: 4px;">Series</th>
+                                        <th style="border: 1px solid #d4d4d8; padding: 4px;">Reps</th>
+                                        <th style="border: 1px solid #d4d4d8; padding: 4px;">Desc.</th>
+                                        <th style="border: 1px solid #d4d4d8; padding: 4px;">RIR</th>
+                                        <th style="border: 1px solid #d4d4d8; padding: 4px;">Notas</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                    `;
+                    exs.forEach(e => {
+                        html += `
+                            <tr>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${e.name}</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${e.kg || 0} kg</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${e.sets}</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${e.reps}</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${e.rest}</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${e.rir}</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${e.notes || '-'}</td>
+                            </tr>
+                        `;
+                    });
+                    html += `</tbody></table></div>`;
+                });
+                html += `</div>`;
+            }
+
+            if (section === 'rfd' || section === 'full') {
+                const hist = student.rfdHistory || [];
+                html += `
+                    <div style="margin-bottom: 12px;">
+                        <h2 style="font-size: 14px; margin: 0 0 6px; color: #7e22ce; border-bottom: 1px solid #e4e4e7; padding-bottom: 4px;">RFD · Percepción de Esfuerzo y Fatiga Central</h2>
+                `;
+                if (hist.length === 0) {
+                    html += `<p style="font-size: 11px; color: #71717a;">Sin registros RFD aún.</p>`;
+                } else {
+                    html += `
+                        <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+                            <thead>
+                                <tr style="background: #f4f4f5; text-align: left;">
+                                    <th style="border: 1px solid #d4d4d8; padding: 4px;">Fecha</th>
+                                    <th style="border: 1px solid #d4d4d8; padding: 4px;">Sesión</th>
+                                    <th style="border: 1px solid #d4d4d8; padding: 4px;">Índice</th>
+                                    <th style="border: 1px solid #d4d4d8; padding: 4px;">RPE</th>
+                                    <th style="border: 1px solid #d4d4d8; padding: 4px;">F. Central</th>
+                                    <th style="border: 1px solid #d4d4d8; padding: 4px;">F. Perif.</th>
+                                    <th style="border: 1px solid #d4d4d8; padding: 4px;">RFD / Notas</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                    `;
+                    hist.forEach(r => {
+                        html += `
+                            <tr>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${r.date}</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${r.session || '-'}</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;"><strong>${calcReadinessScore(r)}%</strong></td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${r.rpe}/10</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${r.central}/10</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${r.peripheral}/10</td>
+                                <td style="border: 1px solid #d4d4d8; padding: 4px;">${[r.rfdValue, r.notes].filter(Boolean).join(' · ') || '-'}</td>
+                            </tr>
+                        `;
+                    });
+                    html += `</tbody></table>`;
+                }
+                html += `</div>`;
+            }
+
+            // Firma profesional del coach que inició sesión (para respaldo ante alumnos o médicos)
+            const activeCoach = getCurrentCoach();
+            const isYanni = activeCoach && activeCoach.rut === '170737318';
+            const sigName = isYanni ? 'Yanira Hanson Jorquera' : 'José Calderón Canio';
+            const sigTitle = 'Técnico de Nivel Superior en Actividad Física y Deportes';
+            const sigExtra = isYanni ? '<div style="font-size: 10px; color: #52525b; margin-top: 2px;">Est. Licenciatura en Ciencias de la Actividad Física y Deportes</div>' : '';
+
+            html += `
+                <div style="margin-top: 28px; padding-top: 14px; border-top: 1px solid #d4d4d8; display: flex; justify-content: flex-end;">
+                    <div style="text-align: center; min-width: 240px;">
+                        <div style="border-bottom: 1.5px solid #18181b; height: 28px; margin-bottom: 6px;"></div>
+                        <div style="font-size: 12px; font-weight: 800; color: #09090b;">${sigName}</div>
+                        <div style="font-size: 10px; color: #3f3f46; font-weight: 600;">${sigTitle}</div>
+                        ${sigExtra}
+                        <div style="font-size: 9px; color: #71717a; margin-top: 4px;">Emitido mediante Coach server Pro · ${today}</div>
+                    </div>
+                </div>
+            </div>`;
+            return html;
+        }
+
+        function openExportModal() {
+            const s = getActiveStudent();
+            if (!s) {
+                showToast('Primero selecciona un alumno.', 'warning');
+                return;
+            }
+            const html = buildPrintableHTML(s, 'full');
+            document.getElementById('exportBody').innerHTML = html;
+            lastExportText = document.getElementById('exportBody').innerText;
+            document.getElementById('exportModal').classList.remove('hidden');
+        }
+
+        function closeExportModal() {
+            document.getElementById('exportModal').classList.add('hidden');
+        }
+
+        function copyExportText() {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = lastExportText || document.getElementById('exportBody').innerText;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast('Texto copiado al portapapeles.');
+            } catch (e) {
+                showToast('Error al copiar el texto.', 'error');
+            }
+        }
+
+        function downloadSectionPDF(section) {
+            const s = getActiveStudent();
+            if (!s) {
+                showToast('Primero selecciona un alumno.', 'warning');
+                return;
+            }
+            const safeName = s.name.replace(/[^a-zA-Z0-9_-]/g, '_');
+            const labelMap = { nutrition: 'Nutricion', training: 'Entrenamiento', rfd: 'RFD', full: 'Pauta_Completa' };
+            const filename = `CoachServerPro_${labelMap[section]}_${safeName}.pdf`;
+            const html = buildPrintableHTML(s, section);
+
+            if (typeof window.html2pdf === 'function') {
+                const container = document.createElement('div');
+                container.innerHTML = html;
+                showToast(`Generando PDF de ${labelMap[section]}...`);
+                window.html2pdf()
+                    .set({
+                        margin: 6,
+                        filename,
+                        image: { type: 'jpeg', quality: 0.96 },
+                        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                    })
+                    .from(container)
+                    .save()
+                    .then(() => showToast(`PDF descargado: ${filename}`))
+                    .catch(() => {
+                        showToast('Abriendo vista imprimible como respaldo...', 'warning');
+                        window.print();
+                    });
+            } else {
+                document.getElementById('exportBody').innerHTML = html;
+                document.getElementById('exportModal').classList.remove('hidden');
+                showToast('Usa Imprimir / Guardar como PDF.', 'warning');
+                setTimeout(() => window.print(), 250);
+            }
+        }
+
+        // ============================================================
+        // INICIALIZACIÓN
+        // ============================================================
+        // INICIO DE SESIÓN Y MENSAJE DIARIO DE BIENVENIDA
+        // ============================================================
+        function getCurrentCoach() {
+            try {
+                const raw = localStorage.getItem(SESSION_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function applyCoachGreeting() {
+            const coach = getCurrentCoach();
+            const el = document.getElementById('coachGreetingBanner');
+            if (el) el.textContent = coach ? coach.greeting : 'Hola Profe, entrenemos.';
+        }
+
+        function checkSessionOnLoad() {
+            const coach = getCurrentCoach();
+            const loginScreen = document.getElementById('loginScreen');
+            if (coach && COACH_USERS[coach.rut]) {
+                loginScreen.classList.add('hidden');
+                applyCoachGreeting();
+            } else {
+                loginScreen.classList.remove('hidden');
+            }
+        }
+
+        function handleLogin(e) {
+            if (e && e.preventDefault) e.preventDefault();
+            const rut = document.getElementById('loginRut').value.replace(/[.\-\s]/g, '').trim();
+            const pass = document.getElementById('loginPass').value;
+            const err = document.getElementById('loginError');
+            const user = COACH_USERS[rut];
+
+            if (!user || user.pass !== pass) {
+                err.textContent = 'RUT o clave incorrectos. Intenta nuevamente.';
+                err.classList.remove('hidden');
+                return;
+            }
+
+            err.classList.add('hidden');
+            localStorage.setItem(SESSION_KEY, JSON.stringify({ rut: user.rut, name: user.name, greeting: user.greeting }));
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('loginForm').reset();
+            applyCoachGreeting();
+
+            // Mostrar mensaje diario de bienvenida
+            const dayIdx = Math.floor(Date.now() / 86400000) % DAILY_MESSAGES.length;
+            document.getElementById('welcomeCoachTitle').textContent = user.greeting;
+            document.getElementById('welcomeDailyQuote').textContent = DAILY_MESSAGES[dayIdx];
+            document.getElementById('welcomeModal').classList.remove('hidden');
+        }
+
+        function closeWelcomeModal() {
+            document.getElementById('welcomeModal').classList.add('hidden');
+        }
+
+        function logoutCoach() {
+            localStorage.removeItem(SESSION_KEY);
+            document.getElementById('loginScreen').classList.remove('hidden');
+            showToast('Sesión cerrada. Todos tus datos siguen guardados.');
+        }
+
+        // ============================================================
+        // MÓDULO DE EXÁMENES MÉDICOS EN PDF (SANGRE / IMAGENOLOGÍA)
+        // ============================================================
+        let examsActiveStudentId = null;
+
+        function openExamsModal(studentId) {
+            examsActiveStudentId = studentId || state.activeStudentId;
+            const s = state.students.find(x => x.id === examsActiveStudentId);
+            if (!s) {
+                showToast('Primero selecciona un alumno.', 'warning');
+                return;
+            }
+            if (!Array.isArray(s.exams)) s.exams = [];
+            document.getElementById('examsStudentSubtitle').textContent = s.name;
+            document.getElementById('examDateInput').value = new Date().toISOString().slice(0, 10);
+            document.getElementById('examUploadStatus').classList.add('hidden');
+            document.getElementById('examsModal').classList.remove('hidden');
+            renderExamsHistory();
+        }
+
+        function closeExamsModal() {
+            document.getElementById('examsModal').classList.add('hidden');
+        }
+
+        function analyzeExamText(text, type) {
+            const findings = [];
+            const suggestions = [];
+            const t = (text || '').toLowerCase();
+
+            const extractNum = (regex) => {
+                const m = t.match(regex);
+                return m ? parseFloat(m[1].replace(',', '.')) : null;
+            };
+
+            if (type === 'Sangre') {
+                const glu = extractNum(/(?:glicemia|glucosa)[^\d]{0,18}(\d{2,3}(?:[.,]\d+)?)/);
+                if (glu !== null && glu >= 100) {
+                    findings.push(`Glicemia elevada (${glu} mg/dL)`);
+                    suggestions.push('Priorizar carbohidratos de bajo índice glicémico, sumar fibra y caminata post-comida de 15–20 min.');
+                }
+                const hba1c = extractNum(/(?:hba1c|hemoglobina glicosilada)[^\d]{0,18}(\d(?:[.,]\d+)?)/);
+                if (hba1c !== null && hba1c >= 5.7) {
+                    findings.push(`HbA1c alterada (${hba1c}%)`);
+                    suggestions.push('Entrenamiento de fuerza + control estricto de azúcares simples; derivar/confirmar con médico.');
+                }
+                const col = extractNum(/colesterol total[^\d]{0,18}(\d{2,3}(?:[.,]\d+)?)/);
+                if (col !== null && col >= 200) {
+                    findings.push(`Colesterol total elevado (${col} mg/dL)`);
+                    suggestions.push('Aumentar omega-3 (jurel, salmón, chía), fibra soluble (avena) y reducir grasas saturadas.');
+                }
+                const ldl = extractNum(/ldl[^\d]{0,18}(\d{2,3}(?:[.,]\d+)?)/);
+                if (ldl !== null && ldl >= 130) {
+                    findings.push(`LDL elevado (${ldl} mg/dL)`);
+                    suggestions.push('Incluir cardio zona 2 (120–150 min/sem) y priorizar grasas insaturadas (palta, aceite de oliva).');
+                }
+                const trig = extractNum(/triglic[eé]ridos[^\d]{0,18}(\d{2,4}(?:[.,]\d+)?)/);
+                if (trig !== null && trig >= 150) {
+                    findings.push(`Triglicéridos elevados (${trig} mg/dL)`);
+                    suggestions.push('Reducir alcohol y carbohidratos refinados; aumentar actividad aeróbica semanal.');
+                }
+                const tsh = extractNum(/tsh[^\d]{0,18}(\d+(?:[.,]\d+)?)/);
+                if (tsh !== null && (tsh > 4.5 || tsh < 0.4)) {
+                    findings.push(`TSH fuera de rango (${tsh} uUI/mL)`);
+                    suggestions.push('Monitorear fatiga y tasa metabólica; sugerir control endocrinológico antes de déficits agresivos.');
+                }
+                const vitd = extractNum(/vitamina d[^\d]{0,18}(\d{1,3}(?:[.,]\d+)?)/);
+                if (vitd !== null && vitd < 30) {
+                    findings.push(`Vitamina D baja (${vitd} ng/mL)`);
+                    suggestions.push('Exposición solar segura y consultar suplementación de vitamina D3 con médico.');
+                }
+                const ferr = extractNum(/ferritina[^\d]{0,18}(\d{1,3}(?:[.,]\d+)?)/);
+                if (ferr !== null && ferr < 30) {
+                    findings.push(`Ferritina baja (${ferr} ng/mL)`);
+                    suggestions.push('Aumentar hierro (carnes magras, lentejas) junto a vitamina C; vigilar fatiga en entrenamientos intensos.');
+                }
+                const acido = extractNum(/[aá]cido [uú]rico[^\d]{0,18}(\d+(?:[.,]\d+)?)/);
+                if (acido !== null && acido > 7) {
+                    findings.push(`Ácido úrico elevado (${acido} mg/dL)`);
+                    suggestions.push('Aumentar hidratación y moderar exceso de carnes rojas, vísceras y alcohol.');
+                }
+            }
+
+            // Palabras clave para Imagenología (y también útiles si aparecen en texto libre)
+            const imgKeywords = [
+                { kw: /hernia/, f: 'Hallazgo compatible con hernia', s: 'Evitar cargas axiales elevadas y flexión lumbar con peso; fortalecer core y estabilidad.' },
+                { kw: /protusi[oó]n|discopat[ií]a/, f: 'Discopatía / protusión discal', s: 'Priorizar variantes con soporte (prensa, remo apoyado) y trabajo de control lumbopélvico.' },
+                { kw: /tendinopat[ií]a|tendinitis/, f: 'Tendinopatía / tendinitis', s: 'Aplicar progresión de carga isométrica y evitar rangos dolorosos o rebotes rápidos.' },
+                { kw: /desgarro|lesi[oó]n muscular/, f: 'Desgarro / lesión muscular', s: 'Respetar reposo relativo e indicación médica/kinesiológica antes de volver a cargas altas.' },
+                { kw: /esguince/, f: 'Esguince articular', s: 'Trabajar estabilidad y propiocepción progresiva sin dolor.' },
+                { kw: /artrosis|condromalacia/, f: 'Desgaste articular (artrosis/condromalacia)', s: 'Reducir impacto excesivo y fortalecer musculatura estabilizadora sin dolor.' },
+                { kw: /h[ií]gado graso|esteatosis/, f: 'Esteatosis / hígado graso', s: 'Priorizar déficit calórico moderado, eliminación de alcohol y entrenamiento combinado (fuerza + cardio).' }
+            ];
+            imgKeywords.forEach(item => {
+                if (item.kw.test(t)) {
+                    findings.push(item.f);
+                    suggestions.push(item.s);
+                }
+            });
+
+            if (findings.length === 0) {
+                findings.push('No se detectaron valores alterados automáticamente en el texto.');
+                suggestions.push('Revisa el PDF manualmente junto al alumno o su médico tratante para confirmar los rangos de referencia del laboratorio.');
+            }
+            return { findings, suggestions };
+        }
+
+        async function handleExamPdfUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const s = state.students.find(x => x.id === examsActiveStudentId);
+            if (!s) return;
+
+            const statusEl = document.getElementById('examUploadStatus');
+            statusEl.textContent = 'Analizando PDF...';
+            statusEl.classList.remove('hidden');
+
+            let extractedText = '';
+            try {
+                if (window.pdfjsLib) {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                    const buf = await file.arrayBuffer();
+                    const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+                    for (let i = 1; i <= Math.min(pdf.numPages, 10); i++) {
+                        const page = await pdf.getPage(i);
+                        const tc = await page.getTextContent();
+                        extractedText += tc.items.map(it => it.str).join(' ') + '\n';
+                    }
+                }
+            } catch (err) {
+                console.warn('No se pudo extraer texto del PDF:', err);
+            }
+
+            const type = document.getElementById('examTypeSelect').value;
+            const date = document.getElementById('examDateInput').value || new Date().toISOString().slice(0, 10);
+            const analysis = analyzeExamText(extractedText, type);
+
+            if (!Array.isArray(s.exams)) s.exams = [];
+            s.exams.unshift({
+                id: 'ex_' + Date.now(),
+                fileName: file.name,
+                type,
+                date,
+                findings: analysis.findings,
+                suggestions: analysis.suggestions
+            });
+            saveState();
+            event.target.value = '';
+            statusEl.textContent = `Examen "${file.name}" analizado y guardado.`;
+            renderExamsHistory();
+            showToast('Examen médico cargado y analizado.');
+        }
+
+        function renderExamsHistory() {
+            const s = state.students.find(x => x.id === examsActiveStudentId);
+            const list = document.getElementById('examsHistoryList');
+            const countEl = document.getElementById('examsCountLabel');
+            if (!s) return;
+            const exams = s.exams || [];
+            countEl.textContent = `${exams.length} exámenes`;
+            list.innerHTML = '';
+
+            if (exams.length === 0) {
+                list.innerHTML = `<div class="text-center py-5 text-xs text-zinc-400 bg-obsidian/60 border border-dashed border-borderSubtle rounded-2xl">Aún no hay exámenes cargados para ${s.name}.</div>`;
+                return;
+            }
+
+            exams.forEach(ex => {
+                const card = document.createElement('div');
+                card.className = 'bg-card border border-borderSubtle rounded-2xl p-3';
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold text-white truncate">${ex.fileName}</div>
+                            <div class="text-[10px] text-zinc-400">${ex.type} · ${ex.date}</div>
+                        </div>
+                        <button onclick="deleteExamRecord('${ex.id}')" class="text-[10px] text-red-400 hover:underline font-semibold shrink-0">Eliminar</button>
+                    </div>
+                    <div class="mb-2">
+                        <div class="text-[10px] font-bold text-amberGold uppercase mb-1">Valores / Hallazgos detectados:</div>
+                        <ul class="list-disc list-inside text-[11px] text-zinc-200 space-y-0.5">
+                            ${(ex.findings || []).map(f => `<li>${f}</li>`).join('')}
+                        </ul>
+                    </div>
+                    <div class="bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-2">
+                        <div class="text-[10px] font-bold text-emeraldMetric uppercase mb-1">Sugerencias para el coach:</div>
+                        <ul class="list-disc list-inside text-[11px] text-emerald-100 space-y-0.5">
+                            ${(ex.suggestions || []).map(sg => `<li>${sg}</li>`).join('')}
+                        </ul>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        function deleteExamRecord(examId) {
+            const s = state.students.find(x => x.id === examsActiveStudentId);
+            if (!s) return;
+            s.exams = (s.exams || []).filter(x => x.id !== examId);
+            saveState();
+            renderExamsHistory();
+            showToast('Examen eliminado.', 'warning');
+        }
+
+        // ============================================================
+        // INICIALIZACIÓN
+        // ============================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            checkSessionOnLoad();
+            switchTab('dashboard');
+        });
+    </script>
+</body>
+</html>
